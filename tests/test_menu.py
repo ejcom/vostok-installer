@@ -57,6 +57,34 @@ class TestNavigation(unittest.TestCase):
         self.assertEqual(fb.calls[1][1][0], "Ошибка")      # заголовок окна ошибки
         self.assertEqual(fb.calls[1][1][1], "сломалось")   # текст - сообщение
 
+    def test_unexpected_exception_menu_continues(self):
+        """Непредвиденная ошибка действия не роняет меню: окно «Ошибка: Тип: текст» и продолжение."""
+        fb = FakeBackend(answers=["bad", None])
+        app = MenuApp(fb)
+
+        def boom():
+            raise RuntimeError("падение")
+        root = Screen("menu.root.title", items=[Item("bad", "menu.about", run=boom)])
+        self.assertEqual(app.run(root), 0)
+        self.assertEqual(fb.calls[1][1][0], "Ошибка")
+        self.assertEqual(fb.calls[1][1][1], "RuntimeError: падение")
+
+    def test_backend_error_at_draw_shows_window(self):
+        """Сбой окна при отрисовке (бэкенд моргнул) - окно ошибки и новая попытка, не смерть меню."""
+        fb = FakeBackend(answers=[None])
+        app = MenuApp(fb)
+        calls = {"n": 0}
+        real_menu = fb.menu
+
+        def flaky(*args, **kwargs):
+            calls["n"] += 1
+            if calls["n"] == 1:
+                raise VostokError("error opening terminal")
+            return real_menu(*args, **kwargs)
+        fb.menu = flaky
+        root = Screen("menu.root.title", items=[Item("one", "menu.install")])
+        self.assertEqual(app.run(root), 0)
+
     def test_keyboard_interrupt_exit_code(self):
         fb = FakeBackend(answers=["bad"])
         app = MenuApp(fb)
@@ -140,6 +168,39 @@ class TestTextWindows(unittest.TestCase):
         app.show_text("about.title", "\n".join("строка %d" % i for i in range(40)))
         self.assertEqual(fb.calls[0][0], "textbox")
         self.assertFalse(os.path.isfile(paths[0]))       # временный файл удалён
+
+    def test_small_terminal_uses_textbox(self):
+        """Порог msgbox - по высоте терминала: на 12 строках текст в 6 строк уже должен прокручиваться."""
+        fb = FakeBackend(size=(12, 40))
+        app = MenuApp(fb)
+        app.show_text("about.title", "\n".join("строка %d" % i for i in range(6)))
+        self.assertEqual(fb.calls[0][0], "textbox")
+
+    def test_view_file_tail_content(self):
+        """view_file читает только хвост: в окне - конец файла, а не начало."""
+        import tempfile
+        fb = FakeBackend()
+        app = MenuApp(fb)
+        shown = []
+        real_textbox = fb.textbox
+
+        def spy(title, path):
+            with open(path, encoding="utf-8") as f:
+                shown.append(f.read())
+            real_textbox(title, path)
+        fb.textbox = spy
+        with tempfile.NamedTemporaryFile("w", suffix=".log", delete=False, encoding="utf-8") as f:
+            for i in range(5000):
+                f.write("строка %d\n" % i)               # ~80 КБ, хвост 8 КБ
+            path = f.name
+        try:
+            app.view_file("Журнал", path, tail_bytes=8192)
+            self.assertEqual(fb.calls[0][0], "textbox")
+            self.assertLess(len(shown[0]), 20000)
+            self.assertIn("строка 4999", shown[0])
+            self.assertNotIn("строка 0\n", shown[0])
+        finally:
+            os.unlink(path)
 
     def test_view_file_tail_and_missing(self):
         import tempfile

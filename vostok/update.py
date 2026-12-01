@@ -755,10 +755,11 @@ class Updater:
     # ---- main
 
     def run(self) -> int:
-        """Основной сценарий; при любой ошибке после остановки Klipper напоминает, как его запустить."""
+        """Основной сценарий; при любой ошибке после остановки Klipper напоминает, как его запустить.
+        BaseException - как в install: Ctrl-C тоже оставляет Klipper остановленным, подсказка нужна."""
         try:
             return self._run()
-        except Exception:
+        except BaseException:
             if self.klipper_stopped:
                 sys.stderr.write("Klipper остановлен. После устранения проблемы запустите обновление снова или: "
                                  "sudo systemctl start klipper\n")

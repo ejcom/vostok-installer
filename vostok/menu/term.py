@@ -19,6 +19,7 @@ import unicodedata
 from typing import Iterator, List, Optional, Tuple
 
 from .. import VostokError, ui
+from . import i18n
 
 _ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)")
 # Escape-последовательности перевода экрана (как smcup/rmcup в terminfo)
@@ -119,7 +120,7 @@ class TerminalState:
         try:
             self._fd = os.open(self._path, os.O_RDWR)
         except OSError as e:
-            raise VostokError("нет терминала: %s" % e)
+            raise VostokError(i18n.tr2("err.no_tty_open", s=e))
         with contextlib.suppress(Exception):
             self._termios = termios.tcgetattr(self._fd)
 
@@ -129,14 +130,18 @@ class TerminalState:
         return self._fd
 
     def size(self) -> Tuple[int, int]:
-        """(строки, колонки) из ioctl; нет - shutil.get_terminal_size, запас (24, 80)."""
+        """(строки, колонки) из ioctl; нет ioctl - shutil.get_terminal_size, запас (24, 80).
+        Ответ ioctl не фильтруется порогами: выдуманный размер 24x80 на крошечном экране
+        даёт окно больше экрана и потерянные строки, честный маленький размер - хотя бы окно ошибки."""
         if self._fd is not None:
             with contextlib.suppress(OSError):
                 raw = struct.unpack("HHHH", fcntl.ioctl(self._fd, termios.TIOCGWINSZ, b"\0" * 8))
-                if raw[0] > 4 and raw[1] > 10:
+                if raw[0] > 0 and raw[1] > 0:
                     return raw[0], raw[1]
         sz = shutil.get_terminal_size((24, 80))
-        return sz.lines, sz.columns
+        if sz.columns > 0 and sz.lines > 0:
+            return sz.lines, sz.columns
+        return 24, 80
 
     def _write(self, text: str) -> None:
         if self._fd is not None:

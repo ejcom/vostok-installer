@@ -813,5 +813,34 @@ class WrapperTest(unittest.TestCase):
             self.assertIn("ОШИБКА: неизвестная опция: --bogus", r.stderr)
 
 
+class KlipperStoppedHintTest(BaseTest):
+    """После Ctrl-C с остановленным Klipper подсказка о запуске печатается (как в install)."""
+
+    def test_interrupt_hint(self):
+        up = self.updater()
+        up.klipper_stopped = True
+
+        def boom():
+            raise KeyboardInterrupt()
+        with mock.patch.object(up, "_run", boom):
+            with self.assertRaises(KeyboardInterrupt):
+                err = io.StringIO()
+                with contextlib.redirect_stderr(err):
+                    up.run()
+        self.assertIn("Klipper остановлен", err.getvalue())
+
+    def test_no_hint_when_klipper_running(self):
+        up = self.updater()
+
+        def boom():
+            raise KeyboardInterrupt()
+        with mock.patch.object(up, "_run", boom):
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                with self.assertRaises(KeyboardInterrupt):
+                    up.run()
+        self.assertNotIn("Klipper остановлен", err.getvalue())
+
+
 if __name__ == "__main__":
     unittest.main()

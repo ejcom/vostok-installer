@@ -11,6 +11,7 @@ sys.path.insert(0, INSTALLER)
 
 from tests.fakes import FakeRunner, Sandbox  # noqa: E402
 from vostok import VostokError, ui  # noqa: E402
+from vostok.boards import Registry  # noqa: E402
 from vostok.menu import actions, i18n  # noqa: E402
 from vostok.menu.actions import (ButtonArgs, CALLS, ConfigureArgs, Facts, InstallArgs,  # noqa: E402
                                  ThemeArgs, UpdateArgs, flash_only_args, run_stage, vostok_prog)
@@ -158,6 +159,28 @@ class TestRunStage(Sandbox):
             res = run_stage(self.app, self.backend, self.term, "x", lambda: CALLS["install"]([]))
         self.assertIn("поток dfu-util", res.text)
 
+    def test_long_result_tail_first(self):
+        """Длинный итог: последние строки показываются сверху, весь вывод - ниже под разделителем."""
+        def flow(argv):
+            for i in range(40):
+                ui.info("строка %d" % i)
+            return 0
+        shown = []
+        real_textbox = self.app.backend.textbox
+
+        def spy(title, path):
+            with open(path, encoding="utf-8") as f:
+                shown.append(f.read())
+            real_textbox(title, path)
+        self.app.backend.textbox = spy
+        with mock.patch.dict(CALLS, {"install": flow}):
+            run_stage(self.app, self.backend, self.term, "x", lambda: CALLS["install"]([]))
+        self.assertEqual(self.app.backend.calls[0][0], "textbox")
+        text = shown[0]
+        self.assertEqual(text.split("\n")[0], "строка 15")   # хвост (последние 25 строк) - сверху
+        self.assertIn("начало вывода", text)                 # разделитель
+        self.assertIn("\nстрока 0\n", text)                  # после разделителя - весь вывод с начала
+
 
 class TestVostokProg(Sandbox):
     def test_set_and_restore(self):
@@ -179,6 +202,39 @@ class TestStatuses(Sandbox):
                                    "DEVICES_FILE": str(self.tmp / "devices.tsv"),
                                    "STATE_FILE": str(self.tmp / "flashed.tsv")})
 
+    def test_diag_mcus_ignores_moonraker(self):
+        """«Подключённые MCU» передаёт --ignore-moonraker: экран должен работать без Moonraker."""
+        from vostok.menu import diag
+        from tests.fakes import REG
+        app = MenuApp(FakeBackend())
+        captured = []
+        with mock.patch.dict(CALLS, {"update": captured.append}):
+            diag.Diagnostics(app, REG, self.make_facts(), FakeTerm(), app.backend).mcus()
+        self.assertEqual(captured[0], ["--list", "--ignore-moonraker"])
+
+    def test_restart_klipper_failure_is_friendly(self):
+        """Сбой restart даёт sv.restart.fail (код 1), а не CommandError с техническим текстом."""
+        import subprocess as sp
+        from vostok.menu import app as app_mod
+        rn = FakeRunner()
+
+        def run(cmd, **kw):
+            return sp.CompletedProcess(list(cmd), kw.get("_rc", 1), "", "")
+        rn.run = run
+        rn.sudo = lambda cmd, **kw: rn.run(cmd, **kw)
+        with mock.patch.object(app_mod, "Runner", return_value=rn):
+            self.assertEqual(app_mod._restart_klipper(), 1)
+        self.assertIn("не удалось перезапустить", self.text())
+        rn2 = FakeRunner()
+
+        def run_ok(cmd, **kw):
+            return sp.CompletedProcess(list(cmd), 0, "", "")
+        rn2.run = run_ok
+        rn2.sudo = lambda cmd, **kw: rn2.run(cmd, **kw)
+        with mock.patch.object(app_mod, "Runner", return_value=rn2):
+            self.assertEqual(app_mod._restart_klipper(), 0)
+        self.assertIn("klipper перезапущен", self.text())
+
     def test_install_status(self):
         f = self.make_facts()
         self.assertEqual(actions.status_install(f), i18n.tr("st.none"))
@@ -197,14 +253,18 @@ class TestStatuses(Sandbox):
         with open(f.devices_file, "w", encoding="utf-8") as fh:
             fh.write("a\tb\tusb\nc\td\tcan\n")
         self.assertEqual(actions.status_devices(f), i18n.tr("st.entries", n=2))
-        self.assertEqual(actions.status_fluidd_theme(f), i18n.tr("st.cfg_no"))
+        # статус темы - «установлена/не установлена», а не «printer.cfg есть/нет»
+        self.assertEqual(actions.status_fluidd_theme(f), i18n.tr("st.theme_no"))
+        self.assertEqual(actions.status_ks_theme(f), i18n.tr("st.theme_no"))
         os.makedirs(self.pd / "config" / ".fluidd-theme")
         (self.pd / "config" / ".fluidd-theme" / "custom.css").write_text("/* x */")
-        self.assertEqual(actions.status_fluidd_theme(f), i18n.tr("st.cfg_yes"))
+        self.assertEqual(actions.status_fluidd_theme(f), i18n.tr("st.theme_yes"))
+        os.makedirs(self.home / "KlipperScreen" / "styles" / "vostok")
+        self.assertEqual(actions.status_ks_theme(f), i18n.tr("st.theme_yes"))
         with mock.patch.object(actions, "BUTTON_UNIT", str(self.tmp / "mcu-update.service")):
-            self.assertEqual(actions.status_button(f), i18n.tr("st.cfg_no"))
+            self.assertEqual(actions.status_button(f), i18n.tr("st.theme_no"))
             (self.tmp / "mcu-update.service").write_text("[Unit]\n")
-            self.assertEqual(actions.status_button(f), i18n.tr("st.cfg_yes"))
+            self.assertEqual(actions.status_button(f), i18n.tr("st.theme_yes"))
 
     def test_klipper_version_and_printing(self):
         f = self.make_facts()

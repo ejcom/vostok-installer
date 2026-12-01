@@ -158,8 +158,10 @@ def _sheets_count(reg: Registry) -> int:
 
 def _restart_klipper() -> int:
     from .. import ui
-    ok = Runner().sudo(["systemctl", "restart", "klipper"])
-    if ok:
+    # check=False: сбой (нет прав и т.п.) обрабатываем сами - иначе CommandError уходит
+    # в общий обработчик с техническим текстом, а sv.restart.fail остаётся недостижимым
+    cp = Runner().sudo(["systemctl", "restart", "klipper"], check=False)
+    if cp.returncode == 0:
         ui.ok(i18n.tr("sv.restart.done"))
         return 0
     ui.error(i18n.tr("sv.restart.fail"))

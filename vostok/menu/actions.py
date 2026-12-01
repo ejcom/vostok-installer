@@ -151,7 +151,9 @@ def run_stage(app: MenuApp, backend: Backend, term: TerminalState, title: str, f
         result_title = i18n.tr("stage.done")
     else:
         result_title = i18n.tr("stage.rc", rc=rc)
-    app.show_text(result_title, text or i18n.tr("stage.no_output"))
+    # хвост сверху: «отменено»/подсказки «Klipper остановлен» в конце длинного вывода
+    # иначе остаются под прокруткой
+    app.show_text(result_title, app.tail_first(text) or i18n.tr("stage.no_output"))
     if log_file and os.path.isfile(log_file) and app.confirm(i18n.tr("stage.open_log"), default_yes=False):
         app.view_file(i18n.tr("menu.info.logs"), log_file)
     return StageResult(rc, text, seconds, interrupted)
@@ -225,11 +227,16 @@ class InstallArgs:
 
 
 def flash_only_args(which: str, base: InstallArgs) -> InstallArgs:
-    """«Прошить плату заново»: только прошивка, остальное пропущено (существующие флаги install)."""
+    """«Прошить плату заново»: только прошивка, остальное пропущено (существующие флаги install).
+
+    Способ прошивки голов по умолчанию (dfu) подставляется, только если плата голов выбрана по
+    имени: при «ask» поток спросит сам, при «none» прошивать нечего и флаг не нужен.
+    """
     skips = {"main": ["alps", "heads"], "heads": ["alps", "main"], "alps": ["heads", "main"],
              "all": ["alps", "heads", "main"]}[which]
+    real_heads = bool(base.heads) and base.heads != "none"
     return InstallArgs(main=base.main, heads=base.heads, alps=base.alps,
-                       heads_flash=base.heads_flash or ("dfu" if which in ("heads", "all") else ""),
+                       heads_flash=base.heads_flash or ("dfu" if which in ("heads", "all") and real_heads else ""),
                        main_flash=base.main_flash,
                        dry_run=base.dry_run, reflash=True, skip_boards=skips,
                        stages={"software": False, "flash": True, "config": False, "button": False,
@@ -361,15 +368,15 @@ def status_devices(f: Facts) -> str:
 
 def status_fluidd_theme(f: Facts) -> str:
     css = os.path.join(f.printer_data, "config", ".fluidd-theme", "custom.css")
-    return i18n.tr("st.cfg_yes") if os.path.isfile(css) else i18n.tr("st.cfg_no")
+    return i18n.tr("st.theme_yes") if os.path.isfile(css) else i18n.tr("st.theme_no")
 
 
 def status_ks_theme(f: Facts) -> str:
-    return i18n.tr("st.cfg_yes") if os.path.isdir(f.ks_theme_dir) else i18n.tr("st.cfg_no")
+    return i18n.tr("st.theme_yes") if os.path.isdir(f.ks_theme_dir) else i18n.tr("st.theme_no")
 
 
 def status_button(f: Facts) -> str:
-    return i18n.tr("st.cfg_yes") if os.path.isfile(BUTTON_UNIT) else i18n.tr("st.cfg_no")
+    return i18n.tr("st.theme_yes") if os.path.isfile(BUTTON_UNIT) else i18n.tr("st.theme_no")
 
 
 def klipper_version(f: Facts, runner: Optional[Runner] = None) -> str:

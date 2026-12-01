@@ -1,5 +1,6 @@
 """Тесты экранов информации (vostok/menu/diag.py) и входа команды menu (vostok/menu/cli_menu.py)."""
 import io
+import json
 import os
 import subprocess
 import sys
@@ -115,11 +116,13 @@ class TestDiag(DiagCase):
         self.assertIn("fake", text)                                 # бэкенд и его путь
 
     def test_system_info(self):
-        with mock.patch("vostok.menu.actions.Runner", FakeRunnerLocal):
+        # Runner импортирован самим diag, поэтому цель патча - vostok.menu.diag.Runner
+        with mock.patch("vostok.menu.diag.Runner", FakeRunnerLocal):
             self.diag.system_info()
         text = self.fb.calls[0][1][1]
         self.assertIn("python:", text)
         self.assertIn("klipper:", text)
+        self.assertIn("active", text)
 
 
 class FakeRunnerLocal:
@@ -213,17 +216,27 @@ class TestMenuCli(unittest.TestCase):
 
 class TestLanguageScreen(unittest.TestCase):
     def test_first_run_saves_choice(self):
+        # save_lang пишет в $XDG_CONFIG_HOME/vostok-installer/ui.json: изолируем, иначе
+        # тест записывает язык в НАСТОЯЩИЙ ~/.config пользователя
         i18n.set_lang("ru")
-        fb = FakeBackend(answers=["en"])
-        cli_menu._first_run_language(fb)
-        self.assertEqual(i18n.lang(), "en")
-        # выбор сохранён во временный HOME
-        env = {"HOME": tempfile.mkdtemp()}
-        cli_menu._first_run_language(FakeBackend(answers=["ru"]))
-        self.assertEqual(i18n.lang(), "ru")
+        with tempfile.TemporaryDirectory() as xdg, \
+                mock.patch.dict(os.environ, {"XDG_CONFIG_HOME": xdg}):
+            fb = FakeBackend(answers=["en"])
+            cli_menu._first_run_language(fb)
+            self.assertEqual(i18n.lang(), "en")
+            saved = json.load(open(os.path.join(xdg, "vostok-installer", "ui.json"), encoding="utf-8"))
+            self.assertEqual(saved["lang"], "en")
+            cli_menu._first_run_language(FakeBackend(answers=["ru"]))
+            self.assertEqual(i18n.lang(), "ru")
+            saved = json.load(open(os.path.join(xdg, "vostok-installer", "ui.json"), encoding="utf-8"))
+            self.assertEqual(saved["lang"], "ru")
+        i18n.set_lang("ru")
 
     def test_esc_falls_back_to_locale(self):
-        cli_menu._first_run_language(FakeBackend(answers=[None]))
+        i18n.set_lang("ru")
+        with tempfile.TemporaryDirectory() as xdg, \
+                mock.patch.dict(os.environ, {"XDG_CONFIG_HOME": xdg}):
+            cli_menu._first_run_language(FakeBackend(answers=[None]))
         self.assertEqual(i18n.lang(), i18n.auto_locale())
         i18n.set_lang("ru")
 

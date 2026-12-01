@@ -1,7 +1,10 @@
 """Экраны информации: MCU, платы реестра, карта устройств, журналы, распиновки, система, о программе.
 
-Всё «только чтение»: списки MCU и план - готовые режимы команд (--list, --only-detect) в режиме
-capture (вывод не на экран, а в окно); статусы - файлы и readonly-команды.
+Списки MCU и план - готовые режимы команд (--list, --only-detect) в режиме capture (вывод не на
+экран, а в окно); статусы - файлы и readonly-команды. Команды при этом пишут свой обычный журнал
+в ~/printer_data/logs (как и в консоли) - «только чтение» здесь означает «не меняет конфиг и
+железо», а не «не пишет журнал». Для «Подключённых MCU» передаётся --ignore-moonraker: экран
+диагностики должен работать и без Moonraker.
 """
 from __future__ import annotations
 
@@ -47,7 +50,7 @@ class Diagnostics:
 
     def mcus(self) -> None:
         run_stage(self.app, self.backend, self.term, "menu.info.mcus",
-                  lambda: CALLS["update"](["--list"]), capture=True)
+                  lambda: CALLS["update"](["--list", "--ignore-moonraker"]), capture=True)
 
     def detect_and_plan(self) -> None:
         run_stage(self.app, self.backend, self.term, "menu.inst.detect",
@@ -144,7 +147,8 @@ class Diagnostics:
         for d in devices:
             hit = self.reg.by_cfg(d.cfg)
             board = "%s" % hit[0] if hit else "-"
-            out.append("  %s\t%s\t%s\t(%s)" % (d.key, os.path.basename(d.cfg), d.role, board))
+            # пробелы вместо табуляции: newt в окнах табуляцию не разворачивает, колонки слипаются
+            out.append("  %-22s %-32s %-5s (%s)" % (d.key, os.path.basename(d.cfg), d.role, board))
         out.append("")
         out.append("%s (%s)" % (os.path.basename(self.facts.cfg.state_file), self.facts.cfg.state_file))
         flashed: List[str] = []

@@ -46,7 +46,7 @@ class TestRouted(Sandbox):
         with prompts.routed(fb):
             self.assertTrue(ui.ask_yn("Вопрос?", "n"))
             self.assertFalse(ui.ask_yn("Вопрос?", "y"))
-            self.assertTrue(ui.ask_yn("Вопрос?", "y"))       # Esc -> значение по умолчанию
+            self.assertFalse(ui.ask_yn("Вопрос?", "y"))      # Esc -> «Нет», даже если умолчание «да»
         self.assertEqual(fb.calls[0][0], "yesno")
         self.assertTrue(fb.calls[0][2]["default_yes"] is False)
 
@@ -75,6 +75,17 @@ class TestRouted(Sandbox):
         with prompts.routed(fb):
             self.assertEqual(ui.ask_choice("Вопрос?", "второй", ["первый", "второй"]), "второй")
 
+    def test_ask_choice_esc_abort(self):
+        """Меню повтора прошивки: Esc выбирает последний пункт («Прервать установку»)."""
+        opts = ["Повторить", "Пропустить эту плату", prompts.ABORT_OPTION]
+        fb = FakeBackend()
+        with prompts.routed(fb):
+            self.assertEqual(ui.ask_choice("Что делать?", "Повторить", opts), prompts.ABORT_OPTION)
+        opts2 = ["Повторить", "Пропустить эту плату"]      # без пункта отмены - умолчание
+        fb2 = FakeBackend()
+        with prompts.routed(fb2):
+            self.assertEqual(ui.ask_choice("Что делать?", "Повторить", opts2), "Повторить")
+
     def test_confirm(self):
         fb = FakeBackend(answers=[None, True])
         with prompts.routed(fb):
@@ -101,7 +112,7 @@ class TestRouted(Sandbox):
         fb = FakeBackend(answers=[True, None])
         with prompts.routed(fb):
             self.assertEqual(ui.pause_hw("Переведите плату в DFU.", True), "")
-            self.assertEqual(ui.pause_hw("Переведите плату в DFU.", True), "")
+            self.assertEqual(ui.pause_hw("Переведите плату в DFU.", True), "s")   # Esc -> пропустить DFU
 
     def test_pause_hw_dry_run(self):
         fb = FakeBackend()

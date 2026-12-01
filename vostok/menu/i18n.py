@@ -24,6 +24,7 @@ _STRINGS: Dict[str, Dict[str, str]] = {
                        "en": "ERROR: neither whiptail nor dialog is installed. Run: sudo apt install whiptail"},
     "err.backend_hang": {"ru": "ОШИБКА: окно не ответило и было закрыто",
                          "en": "ERROR: the dialog hung and was killed"},
+    "err.no_tty_open": {"ru": "нет терминала: %s", "en": "no terminal: %s"},
     "err.bad_lang": {"ru": "--lang: ru или en", "en": "--lang: ru or en"},
     # --- кнопки и общие слова
     "btn.ok": {"ru": "OK", "en": "OK"},
@@ -93,6 +94,8 @@ _STRINGS: Dict[str, Dict[str, str]] = {
     "st.none": {"ru": "нет", "en": "not installed"},
     "st.cfg_yes": {"ru": "printer.cfg есть", "en": "printer.cfg present"},
     "st.cfg_no": {"ru": "нет printer.cfg", "en": "no printer.cfg"},
+    "st.theme_yes": {"ru": "установлена", "en": "installed"},
+    "st.theme_no": {"ru": "не установлена", "en": "not installed"},
     "st.printing": {"ru": "идёт печать!", "en": "printing now!"},
     "st.mcuupd": {"ru": "обновление из Fluidd", "en": "update running from Fluidd"},
     "st.entries": {"ru": "записей: {n}", "en": "entries: {n}"},
@@ -108,11 +111,15 @@ _STRINGS: Dict[str, Dict[str, str]] = {
     "stage.aborted": {"ru": "Прервано (Ctrl-C)", "en": "Interrupted (Ctrl-C)"},
     "stage.no_output": {"ru": "(вывода нет)", "en": "(no output)"},
     "stage.open_log": {"ru": "Открыть журнал?", "en": "Open the log file?"},
+    "stage.head_below": {"ru": "··· ниже — начало вывода ···", "en": "··· the start of the output continues below ···"},
     # --- мастер установки
     "wz.ask": {"ru": "спросить по ходу работы", "en": "ask during the run"},
     "wz.main_board": {"ru": "Главная плата", "en": "Main board"},
     "wz.heads": {"ru": "Платы голов по CAN", "en": "CAN toolhead boards"},
     "wz.alps": {"ru": "Датчики ALPS по USB", "en": "ALPS sensors on USB"},
+    "wz.alps.0": {"ru": "нет датчиков", "en": "none"},
+    "wz.alps.1": {"ru": "один датчик", "en": "one sensor"},
+    "wz.alps.2": {"ru": "два датчика", "en": "two sensors"},
     "wz.heads_flash": {"ru": "Прошивка плат голов", "en": "Toolhead flashing"},
     "wz.main_flash": {"ru": "Прошивка главной платы", "en": "Main board flashing"},
     "wz.cfg_source": {"ru": "Источник конфига", "en": "Config source"},
@@ -146,6 +153,10 @@ _STRINGS: Dict[str, Dict[str, str]] = {
                         "en": "Klipper will be stopped during flashing and started again."},
     "wz.run": {"ru": "Запустить?", "en": "Run?"},
     "wz.flash.which": {"ru": "Какие платы прошить", "en": "Which boards to flash"},
+    "wz.flash.noheads": {"ru": "Платы голов не выбраны («нет»): прошивать будет нечего, но Klipper всё равно "
+                              "будет остановлен и запущен снова. Продолжить?",
+                         "en": "No toolhead boards selected (\"none\"): there is nothing to flash, but Klipper "
+                               "will still be stopped and started again. Continue?"},
     "wz.flash.main": {"ru": "Только главная плата", "en": "Main board only"},
     "wz.flash.heads": {"ru": "Только платы голов", "en": "Toolhead boards only"},
     "wz.flash.alps": {"ru": "Только ALPS", "en": "ALPS only"},
@@ -158,6 +169,7 @@ _STRINGS: Dict[str, Dict[str, str]] = {
     "wz.act.install": {"ru": "Установить", "en": "Install"},
     "wz.act.uninstall": {"ru": "Удалить", "en": "Uninstall"},
     "wz.act.macro": {"ru": "Установить + макрос MCU_UPDATE", "en": "Install + MCU_UPDATE macro"},
+    "wz.run.title": {"ru": "Подтвердите запуск", "en": "Confirm"},
     "wz.confirm": {"ru": "Продолжить?", "en": "Continue?"},
     "wz.confirm.text": {"ru": "Проверьте параметры выше и подтвердите запуск.", "en": "Check the parameters above and confirm."},
     # --- настройки и о программе
@@ -168,12 +180,14 @@ _STRINGS: Dict[str, Dict[str, str]] = {
                          "Репозиторий: {repo}\nГайд: {guide}\n"
                          "Окна: {backend}\nТерминал: {term}, {size}\nЯзык: {lang}\n"
                          "Настройки: {state}\n\n"
-                         "Клавиши: стрелки и Enter - выбор, Esc или Tab-Tab-Enter - назад/выход, Ctrl-C - прервать.",
+                         "Клавиши: стрелки и Enter - выбор, Esc или Tab-Tab-Enter - назад/выход, Ctrl-C - прервать.\n"
+                         "В прокручиваемых окнах (итог, журнал): Tab к кнопке, затем Enter.",
                    "en": "VOSTOK installer {version}\n"
                          "Repository: {repo}\nGuide: {guide}\n"
                          "Dialogs: {backend}\nTerminal: {term}, {size}\nLanguage: {lang}\n"
                          "Settings file: {state}\n\n"
-                         "Keys: arrows and Enter - select, Esc or Tab-Tab-Enter - back/exit, Ctrl-C - interrupt."},
+                         "Keys: arrows and Enter - select, Esc or Tab-Tab-Enter - back/exit, Ctrl-C - interrupt.\n"
+                         "In scrollable windows (result, log): Tab to the button, then Enter."},
     "err.usage.title": {"ru": "Не получилось", "en": "Failed"},
 }
 

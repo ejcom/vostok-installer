@@ -60,15 +60,17 @@ skipping the board.
 4. Then you are back at the same place in the menu.
 
 `sudo` asks the password in the console, not in a window — that is expected: the installer asks
-once per action. Ctrl-C in a dialog exits the menu (code 130); Ctrl-C during an action stops the
-action and returns to the menu with an «Interrupted» window.
+once per action. Ctrl-C during an action stops the action and returns to the menu with an
+«Interrupted» window; inside a whiptail dialog Ctrl-C does not work (whiptail swallows it) —
+use `Esc` and Tab-Tab-Enter to leave a dialog.
 
 ## Languages
 
 The menu, wizards, statuses and installer questions are in Russian and English. Language choice:
 `--lang` → the `VOSTOK_UI_LANG` variable → saved in `ui.json` → a first-run chooser screen; change
 it any time in «Settings». **Not translated** (same as in the console commands): stage and summary
-output, texts from the board registry (`DFU_HINT`, notes), logs.
+output, board names and notes from the registry, logs. Questions and DFU-entry hints (including
+the ones from the board registry) are translated.
 
 ## Board pinouts
 
@@ -80,5 +82,8 @@ your computer).
 ## Keys
 
 `↑`/`↓` — select an item, `Enter` — OK, `Esc` (or Tab-Tab-Enter) — back/exit, space — toggle a
-checkbox. In terminals without escape-sequence support (old `screen` without `-U`) see
+checkbox. In scrollable windows (action result, log) the focus starts in the text: press `Tab`
+to reach the button, then `Enter`. On installer questions `Esc` means «cancel»: «No» on
+confirmations, «Skip DFU» on hardware pauses, «Abort the install» in the flashing retry menu.
+In terminals without escape-sequence support (old `screen` without `-U`) see
 [troubleshooting](troubleshooting.en.md).

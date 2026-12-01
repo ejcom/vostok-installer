@@ -54,7 +54,7 @@ class Wizard:
         return self._ask("wz.heads", items, default=default, with_ask=True)
 
     def pick_alps(self, default: Optional[str] = None) -> Optional[str]:
-        items = [("0", "0"), ("1", "1"), ("2", "2")]
+        items = [("0", i18n.tr("wz.alps.0")), ("1", i18n.tr("wz.alps.1")), ("2", i18n.tr("wz.alps.2"))]
         return self._ask("wz.alps", items, default=default, with_ask=True)
 
     # --- мастера
@@ -131,8 +131,10 @@ class Wizard:
             lines.append(self._pair(i18n.tr("wz.heads_flash"), args.heads_flash or i18n.tr("wz.ask")))
             lines.append(self._pair(i18n.tr("wz.main_flash"), args.main_flash or i18n.tr("wz.ask")))
         lines.append(self._pair(i18n.tr("wz.cfg_source"), args.config_source or i18n.tr("wz.ask")))
-        on = [i18n.tr("wz.stage." + k) for k in ("software", "flash", "config", "button", "theme")
-              if args.stages.get(k)]
+        # ключи словаря - wz.stage.soft/flash/config/button/theme, а не имена полей InstallArgs
+        on = [i18n.tr("wz.stage." + k) for k, f in (("soft", "software"), ("flash", "flash"),
+                                                    ("config", "config"), ("button", "button"),
+                                                    ("theme", "theme")) if args.stages.get(f)]
         lines.append(self._pair(i18n.tr("wz.stages"), ", ".join(on)))
         if args.dry_run:
             lines.append(i18n.tr("wz.opt.dry"))
@@ -224,11 +226,15 @@ class Wizard:
             if h is None:
                 return None
             base.heads = h if h != ASK else ""
-            a = self.pick_alps(default="0")
+            a = self.pick_alps(default=self._guess_alps() or "0")   # как в мастере установки: по железу
             if a is None:
                 return None
             base.alps = a if a != ASK else ""
-            if base.heads:
+            if not base.heads or base.heads == "none":
+                # «Только платы голов» без плат: пустой прогон всё равно перезапустит Klipper
+                if not self.app.confirm(i18n.tr("wz.flash.noheads"), default_yes=False):
+                    return None
+            if base.heads and base.heads != "none":
                 hf = self._ask("wz.heads_flash",
                                [("dfu", i18n.tr("wz.heads.dfu")), ("can", i18n.tr("wz.heads.can"))],
                                default="dfu")
@@ -242,7 +248,7 @@ class Wizard:
                     return None
                 base.main_flash = mf
         if ans == "alps":
-            a = self.pick_alps(default="0")
+            a = self.pick_alps(default=self._guess_alps() or "0")
             if a is None:
                 return None
             base.alps = a if a != ASK else ""
@@ -308,11 +314,15 @@ class Wizard:
                          ("uninstall", i18n.tr("wz.act.uninstall"))], default="install")
         if ans is None:
             return None
+        if not self.app.confirm(i18n.tr("wz.run"), title=i18n.tr("wz.run.title"), default_yes=False):
+            return None
         return ButtonArgs(uninstall=(ans == "uninstall"), with_macro=(ans == "macro")).argv()
 
     def _integration(self, title: str, cls) -> Optional[List[str]]:
         ans = self._ask(title, [("install", i18n.tr("wz.act.install")),
                                 ("uninstall", i18n.tr("wz.act.uninstall"))], default="install")
         if ans is None:
+            return None
+        if not self.app.confirm(i18n.tr("wz.run"), title=i18n.tr("wz.run.title"), default_yes=False):
             return None
         return cls(uninstall=(ans == "uninstall")).argv()

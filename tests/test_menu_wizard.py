@@ -86,6 +86,27 @@ class TestOtherWizards(WizardCase):
         self.fb._answers = [None]
         self.assertIsNone(self.wz.flash_board())
 
+    def test_flash_board_heads_none_warns(self):
+        """«Только платы голов» + «нет»: окно-предупреждение; Нет отменяет, Да даёт пустой прогон."""
+        self.fb._answers = ["heads", "none", "0", False]
+        self.assertIsNone(self.wz.flash_board())
+        self.assertEqual(self.fb.calls[3][0], "yesno")          # окно-предупреждение
+        self.assertIn("прошивать будет нечего", self.fb.calls[3][1][1])
+        self.assertFalse(self.fb.calls[3][2]["default_yes"])    # по умолчанию - отмена
+        self.fb._answers = ["heads", "none", "0", True, True]   # предупреждение Да, сводка - запуск
+        argv = self.wz.flash_board()
+        self.assertIsNotNone(argv)
+        self.assertIn("--heads", argv)
+        self.assertIn("none", argv)
+        self.assertNotIn("--heads-flash", argv)                 # прошивать нечего - способ не спрашиваем
+
+    def test_flash_board_heads_real_board_asks_flash_way(self):
+        self.fb._answers = ["heads", "v2", "0", "dfu", "dfu", True]
+        argv = self.wz.flash_board()
+        self.assertIsNotNone(argv)
+        self.assertIn("--heads-flash", argv)
+        self.assertIn("--main-flash", argv)
+
     def test_update_flags(self):
         self.fb._answers = [["force", "git"], True]
         argv = self.wz.update()
@@ -111,16 +132,39 @@ class TestOtherWizards(WizardCase):
         self.assertEqual(argv, ["--heads", "none", "--alps", "2", "--config-source", "generate"])
 
     def test_button_macro(self):
-        self.fb._answers = ["macro"]
+        # после выбора действия - окно подтверждения «Запустить?» (умолчание Нет)
+        self.fb._answers = ["macro", True]
         self.assertEqual(self.wz.button(), ["--with-macro"])
-        self.fb._answers = ["uninstall"]
-        self.assertEqual(self.wz.button(), ["--uninstall"])
+        self.assertEqual(self.fb.calls[1][0], "yesno")
+        self.assertFalse(self.fb.calls[1][2]["default_yes"])
+        self.fb._answers = ["uninstall", False]
+        self.assertIsNone(self.wz.button())
 
     def test_theme_uninstall(self):
-        self.fb._answers = ["uninstall"]
+        self.fb._answers = ["uninstall", True]
         self.assertEqual(self.wz.fluidd_theme(), ["--uninstall"])
-        self.fb._answers = ["install"]
+        self.fb._answers = ["install", False]
+        self.assertIsNone(self.wz.ks_theme())
+        self.fb._answers = ["install", True]
         self.assertEqual(self.wz.ks_theme(), [])
+
+    def test_alps_labels(self):
+        """ALPS подписывается словами, а не голыми «0/1/2» (рядом с номерами пунктов путало)."""
+        self.fb._answers = ["2"]
+        self.wz.pick_alps()
+        items = self.fb.calls[0][1][2]
+        self.assertEqual([lbl for _, lbl in items], ["спросить по ходу работы", "нет датчиков",
+                                                     "один датчик", "два датчика"])
+
+    def test_flash_alps_default_from_hardware(self):
+        """В «Прошить плату заново» умолчание ALPS - найденное число (как в мастере установки)."""
+        from unittest import mock
+        import vostok.menu.wizard as wizard_mod
+        with mock.patch.object(wizard_mod.Wizard, "_guess_alps", return_value="2"):
+            self.fb._answers = ["alps", "2", True]
+            argv = self.wz.flash_board()
+        self.assertEqual(self.fb.calls[1][2]["default"], "2")
+        self.assertIsNotNone(argv)
 
 
 if __name__ == "__main__":

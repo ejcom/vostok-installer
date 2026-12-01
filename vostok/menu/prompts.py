@@ -5,6 +5,10 @@
 ИСХОДНОЕ значение варианта (потоки сравнивают ответ со строкой варианта), перевод — только для
 показа. Семантика -y (ui.opts.yes) и dry-run для pause_hw сохранены; при английском тексты проходят
 через prompt_tr.translate (translate_ru вызывается вызывающим: он решает, нужен ли перевод).
+
+Esc в окне - «отмена», поэтому там, где «по умолчанию» опасно, Esc отвечает безопасно:
+ask_yn - «Нет» (даже если консольное умолчание «да»); пауза DFU с пропуском - «Пропустить DFU»;
+меню повтора прошивки - последний пункт («Прервать установку»). На прочих вопросах Esc = умолчание.
 """
 from __future__ import annotations
 
@@ -16,6 +20,9 @@ from .. import ui
 from .whiptail import Backend
 
 TranslateFn = Callable[[str], str]
+
+# Последний пункт меню повтора прошивки (flashing.MENU_*): Esc в таком окне выбирает его
+ABORT_OPTION = "Прервать установку"
 
 
 def translate_en(text: str) -> str:
@@ -37,8 +44,8 @@ def routed(backend: Backend, translate: Optional[TranslateFn] = None) -> Iterato
             return default == "y"
         ans = backend.yesno("", tr(q), default_yes=(default == "y"),
                             yes=ui_tr("btn.yes"), no=ui_tr("btn.no"))
-        if ans is None:                       # Esc - как в консоли: Enter (значение по умолчанию)
-            return default == "y"
+        if ans is None:                       # Esc - «отмена»: безопасный ответ «Нет»,
+            return False                      # даже если консольное умолчание «да»
         return ans
 
     def ask_choice(q: str, default: str, options: Sequence[str]) -> str:
@@ -50,8 +57,10 @@ def routed(backend: Backend, translate: Optional[TranslateFn] = None) -> Iterato
         items = [(opt, tr(opt)) for opt in opts]
         ans = backend.menu("", tr(q), items, default=default,
                            ok=ui_tr("btn.ok"), cancel=ui_tr("btn.back"))
-        if ans is None:                       # Esc - значение по умолчанию
-            return default
+        if ans is None:                       # Esc: в меню повтора - «Прервать установку»,
+            if opts and opts[-1] == ABORT_OPTION:
+                return opts[-1]
+            return default                    # иначе - значение по умолчанию
         return ans                            # исходное значение варианта (с ним сравнивает поток)
 
     def confirm(q: str, need: bool = True) -> bool:
@@ -73,7 +82,9 @@ def routed(backend: Backend, translate: Optional[TranslateFn] = None) -> Iterato
         if allow_skip:
             ans = backend.yesno("", tr(msg), default_yes=True,
                                 yes=ui_tr("btn.done"), no=ui_tr("btn.skip_dfu"))
-            return "" if ans is not False else "s"     # Esc/Готово -> как Enter, «Пропустить DFU» -> s
+            if ans is None:                   # Esc - «отмена» входа в DFU: пропустить плату
+                return "s"
+            return "" if ans else "s"         # Готово -> как Enter, «Пропустить DFU» -> s
         backend.msgbox("", tr(msg), ok=ui_tr("btn.done"))
         return ""
 
