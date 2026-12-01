@@ -13,6 +13,7 @@
 """
 import os
 import re
+import shutil
 
 from golden_lib import FIXTURES
 
@@ -187,6 +188,30 @@ def _(ctx):
 def _(ctx):
     ctx.run("install_vostok.sh", ["--dry-run", "--main", "h723", "--heads", "none", "--alps", "0", "-y"],
             env={"VOSTOK_CFG_LOCAL": "0"})
+
+
+@case("install/dry_separate_repo_sibling_clone")
+def _(ctx):
+    """Установщик в отдельном репозитории (~/vostok-installer), клон vostok_configuration рядом:
+    auto берёт второй кандидат (../vostok_configuration)."""
+    inst = ctx.p("home", "vostok-installer")
+    shutil.copytree(ctx.sb.install, inst, symlinks=True)
+    shutil.copytree(os.path.join(FIXTURES, "repo_root"), ctx.p("home", "vostok_configuration"), symlinks=True)
+    ctx.run(os.path.join(inst, "install_vostok.sh"),
+            ["--dry-run", "--main", "h723", "--heads", "none", "--alps", "0", "-y"],
+            title="$ ~/vostok-installer/install_vostok.sh --dry-run --main h723 --heads none --alps 0 -y"
+                  " (рядом ~/vostok_configuration)")
+
+
+@case("install/dry_separate_repo_no_clone")
+def _(ctx):
+    """Отдельный репозиторий без клона vostok_configuration рядом: auto ничего не нашёл - архив main."""
+    inst = ctx.p("home", "vostok-installer")
+    shutil.copytree(ctx.sb.install, inst, symlinks=True)
+    ctx.run(os.path.join(inst, "install_vostok.sh"),
+            ["--dry-run", "--main", "h723", "--heads", "none", "--alps", "0", "-y"],
+            title="$ ~/vostok-installer/install_vostok.sh --dry-run --main h723 --heads none --alps 0 -y"
+                  " (клона vostok_configuration рядом нет)")
 
 
 @case("install/dry_check_can")

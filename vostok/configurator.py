@@ -82,7 +82,8 @@ USAGE = """Использование: configure_vostok.sh [опции]
   -V, --version         показать версию установщика
   -h, --help            эта справка
 
-Переменные окружения: PRINTER_DATA, VOSTOK_CFG_LOCAL (0 - всегда скачивать конфигурацию, ПУТЬ - свой каталог).
+Переменные окружения: PRINTER_DATA, VOSTOK_CFG_LOCAL (по умолчанию auto: клон vostok_configuration,
+в котором лежит установщик, или ../vostok_configuration; 0 - всегда скачивать конфигурацию, ПУТЬ - свой каталог).
 """
 
 
@@ -985,12 +986,22 @@ class Configurator:
     # --- запись конфигурации
 
     def local_cfg_root(self) -> Optional[Path]:
-        """Каталог с printer.cfg/printer_base.cfg/electronics_*.cfg; None - нужно скачать."""
+        """Каталог с printer.cfg/printer_base.cfg/electronics_*.cfg; None - нужно скачать.
+
+        auto (по умолчанию): клон vostok_configuration, в котором лежит установщик (прежний лейаут),
+        либо клон vostok_configuration рядом с отдельным репозиторием установщика; нет ни того,
+        ни другого - архив main."""
         mode = self.env.cfg_local
         if mode in ("0", "no", "off"):
             return None
-        root = self.env.install_dir.parent if mode == "auto" else Path(mode)
-        return root if (root / "printer.cfg").is_file() and (root / "printer_base.cfg").is_file() else None
+        if mode != "auto":
+            root = Path(mode)
+            return root if (root / "printer.cfg").is_file() and (root / "printer_base.cfg").is_file() else None
+        parent = self.env.install_dir.parent
+        for root in (parent, parent / "vostok_configuration"):
+            if (root / "printer.cfg").is_file() and (root / "printer_base.cfg").is_file():
+                return root
+        return None
 
     def _config_root(self, local_root: Optional[Path], tmp: Path) -> Path:
         if local_root:

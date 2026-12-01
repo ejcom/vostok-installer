@@ -70,7 +70,7 @@ class Board:
 
 # Каталог картинок распиновки и его адрес в сети (VOSTOK_PINOUT_URL заменяет адрес, например для форка)
 PINOUT_DIR_NAME = "pinouts"
-PINOUT_URL_DEFAULT = "https://github.com/dmitry-sorkin/vostok_configuration/blob/main/installer/pinouts/"
+PINOUT_URL_DEFAULT = "https://github.com/ejcom/vostok-installer/blob/main/pinouts/"
 
 
 def pinouts_dir() -> Path:

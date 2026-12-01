@@ -838,13 +838,36 @@ class TestStageConfig(Base):
         self.assertIn("не удалось скачать", str(cm.exception))
 
     def test_local_cfg_root(self):
-        self.assertEqual(self.configurator().local_cfg_root(), ROOT)
+        self.assertEqual(self.configurator(cfg_local=str(ROOT)).local_cfg_root(), ROOT)
         for mode in ("0", "no", "off"):
             self.assertIsNone(self.configurator(cfg_local=mode).local_cfg_root())
-        self.assertIsNone(self.configurator(cfg_local=str(self.tmp)).local_cfg_root())
-        auto = INSTALLER.parent
-        want = auto if (auto / "printer.cfg").is_file() and (auto / "printer_base.cfg").is_file() else None
-        self.assertEqual(self.configurator(cfg_local="auto").local_cfg_root(), want)
+        self.assertIsNone(self.configurator(cfg_local=str(self.tmp)).local_cfg_root())    # явный путь без printer.cfg
+
+        def clone(root, base=True):
+            """Минимальный клон vostok_configuration: printer.cfg и (если base) printer_base.cfg."""
+            root.mkdir(parents=True, exist_ok=True)
+            (root / "printer.cfg").touch()
+            if base:
+                (root / "printer_base.cfg").touch()
+            return root
+
+        def auto(install_dir):
+            return self.configurator(cfg_local="auto", install_dir=install_dir).local_cfg_root()
+
+        home = self.tmp / "home"
+        inside = home / "vostok_configuration" / "installer"    # старый лейаут: установщик внутри клона
+        separate = home / "vostok-installer"                    # отдельный репозиторий, клоны рядом
+        self.assertIsNone(auto(inside))                         # клона нет - скачивать
+        self.assertIsNone(auto(separate))
+        cfg = clone(home / "vostok_configuration")
+        self.assertEqual(auto(inside), cfg)                     # родитель установщика
+        self.assertEqual(auto(separate), cfg)                   # соседний клон vostok_configuration
+        (cfg / "printer_base.cfg").unlink()
+        self.assertIsNone(auto(inside))                         # неполный клон не считается
+        self.assertIsNone(auto(separate))
+        (cfg / "printer_base.cfg").touch()
+        clone(home)                                             # родитель - тоже клон: он раньше соседнего
+        self.assertEqual(auto(separate), home)
 
 
 def shutil_copy_tree(src, dst):

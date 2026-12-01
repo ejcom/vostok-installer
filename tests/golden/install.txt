@@ -233,7 +233,7 @@ iface can0 can static
   - режим DFU: зажмите BOOT0, нажмите RST, отпустите BOOT0.
 katapult на этих платах работает только по CAN, поэтому после прошивки отключите USB.
   Распиновка Fysetc H36 v2: <INSTALL>/pinouts/Fysetc/H36/v2_0/pinout.pdf
-    онлайн: https://github.com/dmitry-sorkin/vostok_configuration/blob/main/installer/pinouts/Fysetc/H36/v2_0/pinout.pdf
+    онлайн: https://github.com/ejcom/vostok-installer/blob/main/pinouts/Fysetc/H36/v2_0/pinout.pdf
 
 >>> Fysetc H36 v2 левая (T0CB): подключите USB, переведите в DFU и нажмите Enter. DFU: зажмите BOOT0, нажмите RST, отпустите BOOT0.
 [dry-run] ожидание Enter
@@ -258,7 +258,7 @@ katapult записан на Fysetc H36 v2 правая (T1CB)
 Режим DFU: установите джампер на BOOT0, нажмите RESET (кнопка на плате).
 Другие платы в режиме DFU быть не должны.
   Распиновка Octopus Pro v1.1 H723: <INSTALL>/pinouts/BTT/Octopus_Pro/v1_1/pinout.jpg
-    онлайн: https://github.com/dmitry-sorkin/vostok_configuration/blob/main/installer/pinouts/BTT/Octopus_Pro/v1_1/pinout.jpg
+    онлайн: https://github.com/ejcom/vostok-installer/blob/main/pinouts/BTT/Octopus_Pro/v1_1/pinout.jpg
   Внимание, Octopus Pro v1.1 H723: в v1.1 часть пинов изменена относительно v1.0 и не совпадает с листами/конфигами v1.0: HE0=PA0 (было PA2), HE2=PB0 (было PB10), Motor3-EN=PA2 (было PA0), RGB=PB10 (было PB0); Motor3-EN на картинке не указан. Список изменений: https://github.com/bigtreetech/BIGTREETECH-OCTOPUS-Pro#changes-in-v11-compared-to-v10
 Способ: katapult и Klipper за один сеанс DFU.
 
@@ -333,10 +333,10 @@ serial: /dev/serial/by-id/usb-Klipper_stm32f072xb_DRYRUN-if00
 
 Распиновка ваших плат (сверьте проводку по схеме):
   Распиновка Octopus Pro v1.1 H723: <INSTALL>/pinouts/BTT/Octopus_Pro/v1_1/pinout.jpg
-    онлайн: https://github.com/dmitry-sorkin/vostok_configuration/blob/main/installer/pinouts/BTT/Octopus_Pro/v1_1/pinout.jpg
+    онлайн: https://github.com/ejcom/vostok-installer/blob/main/pinouts/BTT/Octopus_Pro/v1_1/pinout.jpg
   Внимание, Octopus Pro v1.1 H723: в v1.1 часть пинов изменена относительно v1.0 и не совпадает с листами/конфигами v1.0: HE0=PA0 (было PA2), HE2=PB0 (было PB10), Motor3-EN=PA2 (было PA0), RGB=PB10 (было PB0); Motor3-EN на картинке не указан. Список изменений: https://github.com/bigtreetech/BIGTREETECH-OCTOPUS-Pro#changes-in-v11-compared-to-v10
   Распиновка Fysetc H36 v2: <INSTALL>/pinouts/Fysetc/H36/v2_0/pinout.pdf
-    онлайн: https://github.com/dmitry-sorkin/vostok_configuration/blob/main/installer/pinouts/Fysetc/H36/v2_0/pinout.pdf
+    онлайн: https://github.com/ejcom/vostok-installer/blob/main/pinouts/Fysetc/H36/v2_0/pinout.pdf
   ALPS: официального листа распиновки нет; подключение - в гайде: https://k3d.tech/vostok/manual/electronics/firmware/
 установка завершена
 @@@@ CASE install/dry_cfg_local_off
@@ -404,7 +404,7 @@ KIAUH: install fluidd --install-config
 Режим DFU: установите джампер на BOOT0, нажмите RESET (кнопка на плате).
 Другие платы в режиме DFU быть не должны.
   Распиновка Octopus Pro v1.1 H723: <INSTALL>/pinouts/BTT/Octopus_Pro/v1_1/pinout.jpg
-    онлайн: https://github.com/dmitry-sorkin/vostok_configuration/blob/main/installer/pinouts/BTT/Octopus_Pro/v1_1/pinout.jpg
+    онлайн: https://github.com/ejcom/vostok-installer/blob/main/pinouts/BTT/Octopus_Pro/v1_1/pinout.jpg
   Внимание, Octopus Pro v1.1 H723: в v1.1 часть пинов изменена относительно v1.0 и не совпадает с листами/конфигами v1.0: HE0=PA0 (было PA2), HE2=PB0 (было PB10), Motor3-EN=PA2 (было PA0), RGB=PB10 (было PB0); Motor3-EN на картинке не указан. Список изменений: https://github.com/bigtreetech/BIGTREETECH-OCTOPUS-Pro#changes-in-v11-compared-to-v10
 Способ: katapult и Klipper за один сеанс DFU.
 
@@ -445,7 +445,7 @@ serial: /dev/serial/by-id/usb-Klipper_stm32h723xx_DRYRUN-if00
 
 Распиновка ваших плат (сверьте проводку по схеме):
   Распиновка Octopus Pro v1.1 H723: <INSTALL>/pinouts/BTT/Octopus_Pro/v1_1/pinout.jpg
-    онлайн: https://github.com/dmitry-sorkin/vostok_configuration/blob/main/installer/pinouts/BTT/Octopus_Pro/v1_1/pinout.jpg
+    онлайн: https://github.com/ejcom/vostok-installer/blob/main/pinouts/BTT/Octopus_Pro/v1_1/pinout.jpg
   Внимание, Octopus Pro v1.1 H723: в v1.1 часть пинов изменена относительно v1.0 и не совпадает с листами/конфигами v1.0: HE0=PA0 (было PA2), HE2=PB0 (было PB10), Motor3-EN=PA2 (было PA0), RGB=PB10 (было PB0); Motor3-EN на картинке не указан. Список изменений: https://github.com/bigtreetech/BIGTREETECH-OCTOPUS-Pro#changes-in-v11-compared-to-v10
 установка завершена
 @@@@ CASE install/dry_check_can
@@ -507,7 +507,7 @@ $ install_vostok.sh --dry-run --main h723 --heads none --alps 0 -y --skip-softwa
 Режим DFU: установите джампер на BOOT0, нажмите RESET (кнопка на плате).
 Другие платы в режиме DFU быть не должны.
   Распиновка Octopus Pro v1.1 H723: <INSTALL>/pinouts/BTT/Octopus_Pro/v1_1/pinout.jpg
-    онлайн: https://github.com/dmitry-sorkin/vostok_configuration/blob/main/installer/pinouts/BTT/Octopus_Pro/v1_1/pinout.jpg
+    онлайн: https://github.com/ejcom/vostok-installer/blob/main/pinouts/BTT/Octopus_Pro/v1_1/pinout.jpg
   Внимание, Octopus Pro v1.1 H723: в v1.1 часть пинов изменена относительно v1.0 и не совпадает с листами/конфигами v1.0: HE0=PA0 (было PA2), HE2=PB0 (было PB10), Motor3-EN=PA2 (было PA0), RGB=PB10 (было PB0); Motor3-EN на картинке не указан. Список изменений: https://github.com/bigtreetech/BIGTREETECH-OCTOPUS-Pro#changes-in-v11-compared-to-v10
 Способ: katapult и Klipper за один сеанс DFU.
 
@@ -537,7 +537,7 @@ serial: /dev/serial/by-id/usb-Klipper_stm32h723xx_DRYRUN-if00
   0. Пины моторов и драйверов взяты из стокового конфига main (X: MOTOR2, W: MOTOR0, YL: MOTOR3, YR: MOTOR1, Z: MOTOR7, экструдеры: MOTOR4 и MOTOR5): проверьте, что драйверы стоят в этих разъёмах.
   1. Впишите пины по схеме СВОЕЙ платы (пустых пинов: 1). Они помечены ЗАПОЛНИТЕ:
      Распиновка Octopus Pro v1.1 H723: <INSTALL>/pinouts/BTT/Octopus_Pro/v1_1/pinout.jpg
-       онлайн: https://github.com/dmitry-sorkin/vostok_configuration/blob/main/installer/pinouts/BTT/Octopus_Pro/v1_1/pinout.jpg
+       онлайн: https://github.com/ejcom/vostok-installer/blob/main/pinouts/BTT/Octopus_Pro/v1_1/pinout.jpg
      Внимание, Octopus Pro v1.1 H723: в v1.1 часть пинов изменена относительно v1.0 и не совпадает с листами/конфигами v1.0: HE0=PA0 (было PA2), HE2=PB0 (было PB10), Motor3-EN=PA2 (было PA0), RGB=PB10 (было PB0); Motor3-EN на картинке не указан. Список изменений: https://github.com/bigtreetech/BIGTREETECH-OCTOPUS-Pro#changes-in-v11-compared-to-v10
        [extruder]: heater_pin
   2. Проверьте параметры моторов (run_current, stealthchop_threshold, interpolate): они взяты из эталонного конфига (по умолчанию ваш; для чистой установки стоковый main под TMC2240),
@@ -567,7 +567,7 @@ serial: /dev/serial/by-id/usb-Klipper_stm32h723xx_DRYRUN-if00
 
 Распиновка ваших плат (сверьте проводку по схеме):
   Распиновка Octopus Pro v1.1 H723: <INSTALL>/pinouts/BTT/Octopus_Pro/v1_1/pinout.jpg
-    онлайн: https://github.com/dmitry-sorkin/vostok_configuration/blob/main/installer/pinouts/BTT/Octopus_Pro/v1_1/pinout.jpg
+    онлайн: https://github.com/ejcom/vostok-installer/blob/main/pinouts/BTT/Octopus_Pro/v1_1/pinout.jpg
   Внимание, Octopus Pro v1.1 H723: в v1.1 часть пинов изменена относительно v1.0 и не совпадает с листами/конфигами v1.0: HE0=PA0 (было PA2), HE2=PB0 (было PB10), Motor3-EN=PA2 (было PA0), RGB=PB10 (было PB0); Motor3-EN на картинке не указан. Список изменений: https://github.com/bigtreetech/BIGTREETECH-OCTOPUS-Pro#changes-in-v11-compared-to-v10
 установка завершена
 @@@@ CASE install/dry_main_flash_katapult
@@ -635,7 +635,7 @@ KIAUH: install fluidd --install-config
 Режим DFU: установите джампер на BOOT0, нажмите RESET (кнопка на плате).
 Другие платы в режиме DFU быть не должны.
   Распиновка Octopus Pro v1.1 H723: <INSTALL>/pinouts/BTT/Octopus_Pro/v1_1/pinout.jpg
-    онлайн: https://github.com/dmitry-sorkin/vostok_configuration/blob/main/installer/pinouts/BTT/Octopus_Pro/v1_1/pinout.jpg
+    онлайн: https://github.com/ejcom/vostok-installer/blob/main/pinouts/BTT/Octopus_Pro/v1_1/pinout.jpg
   Внимание, Octopus Pro v1.1 H723: в v1.1 часть пинов изменена относительно v1.0 и не совпадает с листами/конфигами v1.0: HE0=PA0 (было PA2), HE2=PB0 (было PB10), Motor3-EN=PA2 (было PA0), RGB=PB10 (было PB0); Motor3-EN на картинке не указан. Список изменений: https://github.com/bigtreetech/BIGTREETECH-OCTOPUS-Pro#changes-in-v11-compared-to-v10
 Способ: katapult по DFU, затем Klipper через katapult. Если katapult уже на плате (прошлая попытка), на запросе DFU ответьте s.
 
@@ -685,7 +685,7 @@ serial: /dev/serial/by-id/usb-Klipper_stm32h723xx_DRYRUN-if00
 
 Распиновка ваших плат (сверьте проводку по схеме):
   Распиновка Octopus Pro v1.1 H723: <INSTALL>/pinouts/BTT/Octopus_Pro/v1_1/pinout.jpg
-    онлайн: https://github.com/dmitry-sorkin/vostok_configuration/blob/main/installer/pinouts/BTT/Octopus_Pro/v1_1/pinout.jpg
+    онлайн: https://github.com/ejcom/vostok-installer/blob/main/pinouts/BTT/Octopus_Pro/v1_1/pinout.jpg
   Внимание, Octopus Pro v1.1 H723: в v1.1 часть пинов изменена относительно v1.0 и не совпадает с листами/конфигами v1.0: HE0=PA0 (было PA2), HE2=PB0 (было PB10), Motor3-EN=PA2 (было PA0), RGB=PB10 (было PB0); Motor3-EN на картинке не указан. Список изменений: https://github.com/bigtreetech/BIGTREETECH-OCTOPUS-Pro#changes-in-v11-compared-to-v10
 установка завершена
 @@@@ CASE install/dry_no_can_kernel
@@ -770,7 +770,7 @@ iface can0 can static
   - режим DFU: зажмите BOOT0, нажмите RST, отпустите BOOT0;
   - в один сеанс запишутся katapult и Klipper, после этого USB отключите: в принтере плата работает по CAN.
   Схема Fysetc H36 v1.3: <INSTALL>/pinouts/Fysetc/H36/v1_3/schematic.pdf
-    онлайн: https://github.com/dmitry-sorkin/vostok_configuration/blob/main/installer/pinouts/Fysetc/H36/v1_3/schematic.pdf
+    онлайн: https://github.com/ejcom/vostok-installer/blob/main/pinouts/Fysetc/H36/v1_3/schematic.pdf
 
 == katapult и Klipper по DFU за один сеанс -> Fysetc H36 v1.3 левая (T0CB) ==
 [dry-run] сборка katapult (stm32g0b1xx-can)
@@ -803,7 +803,7 @@ fatal: cannot change to '<CASE>/home/klipper': No such file or directory
 Режим DFU: установите джампер на BOOT0, нажмите RESET (кнопка на плате).
 Другие платы в режиме DFU быть не должны.
   Распиновка Octopus Pro v1.1 H723: <INSTALL>/pinouts/BTT/Octopus_Pro/v1_1/pinout.jpg
-    онлайн: https://github.com/dmitry-sorkin/vostok_configuration/blob/main/installer/pinouts/BTT/Octopus_Pro/v1_1/pinout.jpg
+    онлайн: https://github.com/ejcom/vostok-installer/blob/main/pinouts/BTT/Octopus_Pro/v1_1/pinout.jpg
   Внимание, Octopus Pro v1.1 H723: в v1.1 часть пинов изменена относительно v1.0 и не совпадает с листами/конфигами v1.0: HE0=PA0 (было PA2), HE2=PB0 (было PB10), Motor3-EN=PA2 (было PA0), RGB=PB10 (было PB0); Motor3-EN на картинке не указан. Список изменений: https://github.com/bigtreetech/BIGTREETECH-OCTOPUS-Pro#changes-in-v11-compared-to-v10
 Способ: katapult и Klipper за один сеанс DFU.
 
@@ -867,10 +867,10 @@ canbus_uuid: 000000000000
 
 Распиновка ваших плат (сверьте проводку по схеме):
   Распиновка Octopus Pro v1.1 H723: <INSTALL>/pinouts/BTT/Octopus_Pro/v1_1/pinout.jpg
-    онлайн: https://github.com/dmitry-sorkin/vostok_configuration/blob/main/installer/pinouts/BTT/Octopus_Pro/v1_1/pinout.jpg
+    онлайн: https://github.com/ejcom/vostok-installer/blob/main/pinouts/BTT/Octopus_Pro/v1_1/pinout.jpg
   Внимание, Octopus Pro v1.1 H723: в v1.1 часть пинов изменена относительно v1.0 и не совпадает с листами/конфигами v1.0: HE0=PA0 (было PA2), HE2=PB0 (было PB10), Motor3-EN=PA2 (было PA0), RGB=PB10 (было PB0); Motor3-EN на картинке не указан. Список изменений: https://github.com/bigtreetech/BIGTREETECH-OCTOPUS-Pro#changes-in-v11-compared-to-v10
   Схема Fysetc H36 v1.3: <INSTALL>/pinouts/Fysetc/H36/v1_3/schematic.pdf
-    онлайн: https://github.com/dmitry-sorkin/vostok_configuration/blob/main/installer/pinouts/Fysetc/H36/v1_3/schematic.pdf
+    онлайн: https://github.com/ejcom/vostok-installer/blob/main/pinouts/Fysetc/H36/v1_3/schematic.pdf
 ВНИМАНИЕ: Платы голов прошиты на столе, canbus_uuid получены по UID чипов и на шине НЕ проверены.
   После установки электроники в принтер подайте 24 В и выполните: <INSTALL>/install_vostok.sh --check-can
   Команда прочитает UUID с шины CAN, исправит devices.tsv и printer.cfg и перезапустит Klipper.
@@ -943,7 +943,7 @@ KIAUH: install fluidd --install-config
 Режим DFU: установите джампер на BOOT0, нажмите RESET (кнопка на плате).
 Другие платы в режиме DFU быть не должны.
   Распиновка Octopus Pro v1.1 H723: <INSTALL>/pinouts/BTT/Octopus_Pro/v1_1/pinout.jpg
-    онлайн: https://github.com/dmitry-sorkin/vostok_configuration/blob/main/installer/pinouts/BTT/Octopus_Pro/v1_1/pinout.jpg
+    онлайн: https://github.com/ejcom/vostok-installer/blob/main/pinouts/BTT/Octopus_Pro/v1_1/pinout.jpg
   Внимание, Octopus Pro v1.1 H723: в v1.1 часть пинов изменена относительно v1.0 и не совпадает с листами/конфигами v1.0: HE0=PA0 (было PA2), HE2=PB0 (было PB10), Motor3-EN=PA2 (было PA0), RGB=PB10 (было PB0); Motor3-EN на картинке не указан. Список изменений: https://github.com/bigtreetech/BIGTREETECH-OCTOPUS-Pro#changes-in-v11-compared-to-v10
 Способ: katapult и Klipper за один сеанс DFU.
 
@@ -991,7 +991,7 @@ serial: /dev/serial/by-id/usb-Klipper_stm32h723xx_DRYRUN-if00
 
 Распиновка ваших плат (сверьте проводку по схеме):
   Распиновка Octopus Pro v1.1 H723: <INSTALL>/pinouts/BTT/Octopus_Pro/v1_1/pinout.jpg
-    онлайн: https://github.com/dmitry-sorkin/vostok_configuration/blob/main/installer/pinouts/BTT/Octopus_Pro/v1_1/pinout.jpg
+    онлайн: https://github.com/ejcom/vostok-installer/blob/main/pinouts/BTT/Octopus_Pro/v1_1/pinout.jpg
   Внимание, Octopus Pro v1.1 H723: в v1.1 часть пинов изменена относительно v1.0 и не совпадает с листами/конфигами v1.0: HE0=PA0 (было PA2), HE2=PB0 (было PB10), Motor3-EN=PA2 (было PA0), RGB=PB10 (было PB0); Motor3-EN на картинке не указан. Список изменений: https://github.com/bigtreetech/BIGTREETECH-OCTOPUS-Pro#changes-in-v11-compared-to-v10
 установка завершена
 @@@@ CASE install/dry_no_tty_no_y
@@ -1056,6 +1056,231 @@ KIAUH: install fluidd --install-config
 
 == Octopus Pro v1.1 H723 ==
 ОШИБКА: нужен терминал: установка просит переключать платы и нажимать Enter
+@@@@ CASE install/dry_separate_repo_no_clone
+$ ~/vostok-installer/install_vostok.sh --dry-run --main h723 --heads none --alps 0 -y (клона vostok_configuration рядом нет)
+# rc=0
+
+== Проверки ==
+ОС: <ОС хоста>
+проверки пройдены
+
+== Окружение ==
+  [ок]   базовые утилиты, apt, dpkg, systemctl, sudo
+  [ок]   systemd запущен
+  [ок]   место на диске: 99000 МБ
+  [ок]   память (ОЗУ + swap): <N> МБ
+  [ок]   python3 <версия>
+
+== Пакеты ==
+все нужные пакеты уже установлены
+пакеты готовы
+
+== KIAUH, Klipper (форк), Moonraker, Fluidd, katapult ==
+[dry-run] git clone https://github.com/dw-0/kiauh <CASE>/home/kiauh
+[dry-run] kiauh.cfg: единственный репозиторий Klipper = https://github.com/dmbutyugin/klipper, generic-cartesian
+KIAUH: install klipper --count 1
+[dry-run] <CASE>/home/kiauh/kiauh.sh install klipper --count 1
+KIAUH: install moonraker --create-example-cfg
+[dry-run] <CASE>/home/kiauh/kiauh.sh install moonraker --create-example-cfg
+KIAUH: install fluidd --install-config
+[dry-run] <CASE>/home/kiauh/kiauh.sh install fluidd --install-config
+[dry-run] cp <CASE>/home/kiauh/kiauh/extensions/gcode_shell_cmd/assets/gcode_shell_command.py <CASE>/home/klipper/klippy/extras/
+установлено расширение gcode_shell_command
+[dry-run] git clone https://github.com/Arksine/katapult <CASE>/home/katapult
+программное обеспечение готово
+
+== Инструменты ==
+  [ок]   python3
+  [ок]   git
+  [ок]   curl
+  [ок]   tar
+  [ок]   make
+  [ок]   arm-none-eabi-gcc
+  [ок]   dfu-util
+  [ок]   lsusb
+  [ок]   ip
+  [ок]   python3: pyserial
+  [ок]   python3: venv
+
+== Определение подключённых MCU ==
+Устройства в /dev/serial/by-id:
+  <список by-id хоста скрыт нормализацией>
+Устройств в режиме DFU (0483:df11): 0
+
+План установки:
+  Главная плата: Octopus Pro v1.1 H723, режим: USB
+  Платы голов: нет
+  ALPS: 0
+
+Шаги с железом:
+  1. Octopus Pro v1.1 H723: katapult и Klipper по DFU (джампер BOOT0; можно выбрать katapult по DFU + Klipper через katapult), режим: USB
+  2. Прошивки собираются из <CASE>/home/vostok-installer/configs и <CASE>/home/vostok-installer/configs/katapult
+
+== Octopus Pro v1.1 H723 ==
+Подключите Octopus Pro v1.1 H723 USB-кабелем к хосту (питание 24 В не нужно, достаточно USB).
+Режим DFU: установите джампер на BOOT0, нажмите RESET (кнопка на плате).
+Другие платы в режиме DFU быть не должны.
+  Распиновка Octopus Pro v1.1 H723: <CASE>/home/vostok-installer/pinouts/BTT/Octopus_Pro/v1_1/pinout.jpg
+    онлайн: https://github.com/ejcom/vostok-installer/blob/main/pinouts/BTT/Octopus_Pro/v1_1/pinout.jpg
+  Внимание, Octopus Pro v1.1 H723: в v1.1 часть пинов изменена относительно v1.0 и не совпадает с листами/конфигами v1.0: HE0=PA0 (было PA2), HE2=PB0 (было PB10), Motor3-EN=PA2 (было PA0), RGB=PB10 (было PB0); Motor3-EN на картинке не указан. Список изменений: https://github.com/bigtreetech/BIGTREETECH-OCTOPUS-Pro#changes-in-v11-compared-to-v10
+Способ: katapult и Klipper за один сеанс DFU.
+
+== katapult и Klipper по DFU за один сеанс -> Octopus Pro v1.1 H723 ==
+[dry-run] сборка katapult (stm32h723xx)
+
+>>> Octopus Pro v1.1 H723: переведите плату в DFU (джампер BOOT0 или кнопка BOOT, затем RESET) и нажмите Enter. В один сеанс запишутся katapult (0x08000000) и Klipper (по адресу 0x8020000).
+[dry-run] ожидание Enter
+[dry-run] dfu-util -a 0 -s 0x08000000:mass-erase:force -D stm32h723xx/katapult.bin
+fatal: cannot change to '<CASE>/home/klipper': No such file or directory
+[dry-run] dfu-util -a 0 -s 0x8020000:leave -D stm32h723xx-.bin
+
+== Карта устройств (<CASE>/devices.tsv) ==
+[dry-run] записал бы:
+DRYRUN	stm32h723xx.config	usb
+
+== Конфигурация принтера ==
+[dry-run] взял бы конфигурацию из https://codeload.github.com/dmitry-sorkin/vostok_configuration/tar.gz/refs/heads/main, скопировал printer.cfg, printer_base.cfg, chamber_heater.cfg, electronics_*.cfg, postprocessing/ в <CASE>/pd/config
+[mcu]
+serial: /dev/serial/by-id/usb-Klipper_stm32h723xx_DRYRUN-if00
+
+== Запуск Klipper ==
+[dry-run] systemctl start klipper; проверка ready и версий MCU
+
+== Кнопка обновления в Fluidd ==
+[dry-run] <CASE>/home/vostok-installer/install_fluidd_button.sh -y
+
+== Тема K3D VOSTOK в Fluidd ==
+[dry-run] <CASE>/home/vostok-installer/install_fluidd_theme.sh -y
+
+Что осталось сделать вручную:
+  1. Адаптировать electronics_*.cfg под вашу электронику (драйверы, термисторы, пины) и проверить printer.cfg: все параметры описаны комментариями.
+  2. Проверить термисторы голов: возьмите термистор пальцами, температура должна расти у нужной головы (иначе поменяйте T0CB и T1CB местами).
+  3. ALPS: добавьте [static_pwm_clock]/[load_cell_probe] (см. документацию ALPS) и выполните LOAD_CELL_CALIBRATE.
+  4. Fluidd: ⏻ (вверху справа) -> mcu-update -> Start обновляет Klipper и прошивки всех MCU.
+  5. Конфиг можно перенастроить отдельно, без переустановки (драйверы, другая проводка, модули вроде chamber_heater.cfg): <CASE>/home/vostok-installer/configure_vostok.sh
+  6. Если у вашей платы другой кварц или смещение загрузчика, настройте configs/*.config через make menuconfig KCONFIG_CONFIG=...
+
+Распиновка ваших плат (сверьте проводку по схеме):
+  Распиновка Octopus Pro v1.1 H723: <CASE>/home/vostok-installer/pinouts/BTT/Octopus_Pro/v1_1/pinout.jpg
+    онлайн: https://github.com/ejcom/vostok-installer/blob/main/pinouts/BTT/Octopus_Pro/v1_1/pinout.jpg
+  Внимание, Octopus Pro v1.1 H723: в v1.1 часть пинов изменена относительно v1.0 и не совпадает с листами/конфигами v1.0: HE0=PA0 (было PA2), HE2=PB0 (было PB10), Motor3-EN=PA2 (было PA0), RGB=PB10 (было PB0); Motor3-EN на картинке не указан. Список изменений: https://github.com/bigtreetech/BIGTREETECH-OCTOPUS-Pro#changes-in-v11-compared-to-v10
+установка завершена
+@@@@ CASE install/dry_separate_repo_sibling_clone
+$ ~/vostok-installer/install_vostok.sh --dry-run --main h723 --heads none --alps 0 -y (рядом ~/vostok_configuration)
+# rc=0
+
+== Проверки ==
+ОС: <ОС хоста>
+проверки пройдены
+
+== Окружение ==
+  [ок]   базовые утилиты, apt, dpkg, systemctl, sudo
+  [ок]   systemd запущен
+  [ок]   место на диске: 99000 МБ
+  [ок]   память (ОЗУ + swap): <N> МБ
+  [ок]   python3 <версия>
+
+== Пакеты ==
+все нужные пакеты уже установлены
+пакеты готовы
+
+== KIAUH, Klipper (форк), Moonraker, Fluidd, katapult ==
+[dry-run] git clone https://github.com/dw-0/kiauh <CASE>/home/kiauh
+[dry-run] kiauh.cfg: единственный репозиторий Klipper = https://github.com/dmbutyugin/klipper, generic-cartesian
+KIAUH: install klipper --count 1
+[dry-run] <CASE>/home/kiauh/kiauh.sh install klipper --count 1
+KIAUH: install moonraker --create-example-cfg
+[dry-run] <CASE>/home/kiauh/kiauh.sh install moonraker --create-example-cfg
+KIAUH: install fluidd --install-config
+[dry-run] <CASE>/home/kiauh/kiauh.sh install fluidd --install-config
+[dry-run] cp <CASE>/home/kiauh/kiauh/extensions/gcode_shell_cmd/assets/gcode_shell_command.py <CASE>/home/klipper/klippy/extras/
+установлено расширение gcode_shell_command
+[dry-run] git clone https://github.com/Arksine/katapult <CASE>/home/katapult
+программное обеспечение готово
+
+== Инструменты ==
+  [ок]   python3
+  [ок]   git
+  [ок]   curl
+  [ок]   tar
+  [ок]   make
+  [ок]   arm-none-eabi-gcc
+  [ок]   dfu-util
+  [ок]   lsusb
+  [ок]   ip
+  [ок]   python3: pyserial
+  [ок]   python3: venv
+
+== Определение подключённых MCU ==
+Устройства в /dev/serial/by-id:
+  <список by-id хоста скрыт нормализацией>
+Устройств в режиме DFU (0483:df11): 0
+
+План установки:
+  Главная плата: Octopus Pro v1.1 H723, режим: USB
+  Платы голов: нет
+  ALPS: 0
+
+Шаги с железом:
+  1. Octopus Pro v1.1 H723: katapult и Klipper по DFU (джампер BOOT0; можно выбрать katapult по DFU + Klipper через katapult), режим: USB
+  2. Прошивки собираются из <CASE>/home/vostok-installer/configs и <CASE>/home/vostok-installer/configs/katapult
+
+== Octopus Pro v1.1 H723 ==
+Подключите Octopus Pro v1.1 H723 USB-кабелем к хосту (питание 24 В не нужно, достаточно USB).
+Режим DFU: установите джампер на BOOT0, нажмите RESET (кнопка на плате).
+Другие платы в режиме DFU быть не должны.
+  Распиновка Octopus Pro v1.1 H723: <CASE>/home/vostok-installer/pinouts/BTT/Octopus_Pro/v1_1/pinout.jpg
+    онлайн: https://github.com/ejcom/vostok-installer/blob/main/pinouts/BTT/Octopus_Pro/v1_1/pinout.jpg
+  Внимание, Octopus Pro v1.1 H723: в v1.1 часть пинов изменена относительно v1.0 и не совпадает с листами/конфигами v1.0: HE0=PA0 (было PA2), HE2=PB0 (было PB10), Motor3-EN=PA2 (было PA0), RGB=PB10 (было PB0); Motor3-EN на картинке не указан. Список изменений: https://github.com/bigtreetech/BIGTREETECH-OCTOPUS-Pro#changes-in-v11-compared-to-v10
+Способ: katapult и Klipper за один сеанс DFU.
+
+== katapult и Klipper по DFU за один сеанс -> Octopus Pro v1.1 H723 ==
+[dry-run] сборка katapult (stm32h723xx)
+
+>>> Octopus Pro v1.1 H723: переведите плату в DFU (джампер BOOT0 или кнопка BOOT, затем RESET) и нажмите Enter. В один сеанс запишутся katapult (0x08000000) и Klipper (по адресу 0x8020000).
+[dry-run] ожидание Enter
+[dry-run] dfu-util -a 0 -s 0x08000000:mass-erase:force -D stm32h723xx/katapult.bin
+fatal: cannot change to '<CASE>/home/klipper': No such file or directory
+[dry-run] dfu-util -a 0 -s 0x8020000:leave -D stm32h723xx-.bin
+
+== Карта устройств (<CASE>/devices.tsv) ==
+[dry-run] записал бы:
+DRYRUN	stm32h723xx.config	usb
+
+== Конфигурация принтера ==
+Конфигурация берётся из локального клона: <CASE>/home/vostok_configuration
+
+Конфиг электроники можно взять из репозитория vostok_configuration:
+  - стандартный: корень main, поддерживается автором (electronics_octopus_pro_v1.1_h723_5x2240_2xH36v1.3.cfg);
+  - пользовательский: каталог user_configs, конфиги пользователей (4 шт.), могут не совпадать с документацией;
+  - сгенерировать свой: шаблон без плат и драйверов + пресеты найденных плат, пины драйверов и моторов вы впишете сами;
+[dry-run] чистая установка: записал бы в <CASE>/pd/config из main printer.cfg, printer_base.cfg, chamber_heater.cfg, postprocessing/ и electronics_octopus_pro_v1.1_h723_5x2240_2xH36v1.3.cfg (источник: standard)
+[mcu]
+serial: /dev/serial/by-id/usb-Klipper_stm32h723xx_DRYRUN-if00
+[dry-run] после записи конфига спросил бы про дополнительные модули: chamber_heater.cfg
+
+== Запуск Klipper ==
+[dry-run] systemctl start klipper; проверка ready и версий MCU
+
+== Кнопка обновления в Fluidd ==
+[dry-run] <CASE>/home/vostok-installer/install_fluidd_button.sh -y
+
+== Тема K3D VOSTOK в Fluidd ==
+[dry-run] <CASE>/home/vostok-installer/install_fluidd_theme.sh -y
+
+Что осталось сделать вручную:
+  1. Адаптировать electronics_*.cfg под вашу электронику (драйверы, термисторы, пины) и проверить printer.cfg: все параметры описаны комментариями.
+  2. Проверить термисторы голов: возьмите термистор пальцами, температура должна расти у нужной головы (иначе поменяйте T0CB и T1CB местами).
+  3. ALPS: добавьте [static_pwm_clock]/[load_cell_probe] (см. документацию ALPS) и выполните LOAD_CELL_CALIBRATE.
+  4. Fluidd: ⏻ (вверху справа) -> mcu-update -> Start обновляет Klipper и прошивки всех MCU.
+  5. Конфиг можно перенастроить отдельно, без переустановки (драйверы, другая проводка, модули вроде chamber_heater.cfg): <CASE>/home/vostok-installer/configure_vostok.sh
+  6. Если у вашей платы другой кварц или смещение загрузчика, настройте configs/*.config через make menuconfig KCONFIG_CONFIG=...
+
+Распиновка ваших плат (сверьте проводку по схеме):
+  Распиновка Octopus Pro v1.1 H723: <CASE>/home/vostok-installer/pinouts/BTT/Octopus_Pro/v1_1/pinout.jpg
+    онлайн: https://github.com/ejcom/vostok-installer/blob/main/pinouts/BTT/Octopus_Pro/v1_1/pinout.jpg
+  Внимание, Octopus Pro v1.1 H723: в v1.1 часть пинов изменена относительно v1.0 и не совпадает с листами/конфигами v1.0: HE0=PA0 (было PA2), HE2=PB0 (было PB10), Motor3-EN=PA2 (было PA0), RGB=PB10 (было PB0); Motor3-EN на картинке не указан. Список изменений: https://github.com/bigtreetech/BIGTREETECH-OCTOPUS-Pro#changes-in-v11-compared-to-v10
+установка завершена
 @@@@ CASE install/dry_skip_all
 $ install_vostok.sh --dry-run --main h723 --heads none --alps 0 -y --skip-software --skip-flash --skip-config --skip-button --skip-theme
 # rc=0
@@ -1105,7 +1330,7 @@ $ install_vostok.sh --dry-run --main h723 --heads none --alps 0 -y --skip-softwa
 
 Распиновка ваших плат (сверьте проводку по схеме):
   Распиновка Octopus Pro v1.1 H723: <INSTALL>/pinouts/BTT/Octopus_Pro/v1_1/pinout.jpg
-    онлайн: https://github.com/dmitry-sorkin/vostok_configuration/blob/main/installer/pinouts/BTT/Octopus_Pro/v1_1/pinout.jpg
+    онлайн: https://github.com/ejcom/vostok-installer/blob/main/pinouts/BTT/Octopus_Pro/v1_1/pinout.jpg
   Внимание, Octopus Pro v1.1 H723: в v1.1 часть пинов изменена относительно v1.0 и не совпадает с листами/конфигами v1.0: HE0=PA0 (было PA2), HE2=PB0 (было PB10), Motor3-EN=PA2 (было PA0), RGB=PB10 (было PB0); Motor3-EN на картинке не указан. Список изменений: https://github.com/bigtreetech/BIGTREETECH-OCTOPUS-Pro#changes-in-v11-compared-to-v10
 установка завершена
 @@@@ CASE install/dry_skip_board_reflash
@@ -1206,7 +1431,7 @@ serial: /dev/serial/by-id/usb-Klipper_stm32h723xx_0123456789AB-if00
 
 Распиновка ваших плат (сверьте проводку по схеме):
   Распиновка Octopus Pro v1.1 H723: <INSTALL>/pinouts/BTT/Octopus_Pro/v1_1/pinout.jpg
-    онлайн: https://github.com/dmitry-sorkin/vostok_configuration/blob/main/installer/pinouts/BTT/Octopus_Pro/v1_1/pinout.jpg
+    онлайн: https://github.com/ejcom/vostok-installer/blob/main/pinouts/BTT/Octopus_Pro/v1_1/pinout.jpg
   Внимание, Octopus Pro v1.1 H723: в v1.1 часть пинов изменена относительно v1.0 и не совпадает с листами/конфигами v1.0: HE0=PA0 (было PA2), HE2=PB0 (было PB10), Motor3-EN=PA2 (было PA0), RGB=PB10 (было PB0); Motor3-EN на картинке не указан. Список изменений: https://github.com/bigtreetech/BIGTREETECH-OCTOPUS-Pro#changes-in-v11-compared-to-v10
 Пропущено как уже прошитое:
   - Octopus Pro v1.1 H723: уже прошит
@@ -1292,7 +1517,7 @@ iface can0 can static
 Режим DFU: установите джампер на BOOT0, нажмите RESET (кнопка на плате).
 Другие платы в режиме DFU быть не должны.
   Распиновка Octopus Pro v1.1 H723: <INSTALL>/pinouts/BTT/Octopus_Pro/v1_1/pinout.jpg
-    онлайн: https://github.com/dmitry-sorkin/vostok_configuration/blob/main/installer/pinouts/BTT/Octopus_Pro/v1_1/pinout.jpg
+    онлайн: https://github.com/ejcom/vostok-installer/blob/main/pinouts/BTT/Octopus_Pro/v1_1/pinout.jpg
   Внимание, Octopus Pro v1.1 H723: в v1.1 часть пинов изменена относительно v1.0 и не совпадает с листами/конфигами v1.0: HE0=PA0 (было PA2), HE2=PB0 (было PB10), Motor3-EN=PA2 (было PA0), RGB=PB10 (было PB0); Motor3-EN на картинке не указан. Список изменений: https://github.com/bigtreetech/BIGTREETECH-OCTOPUS-Pro#changes-in-v11-compared-to-v10
 Способ: katapult и Klipper за один сеанс DFU.
 
@@ -1355,10 +1580,10 @@ canbus_uuid: ЗАПОЛНИТЕ
 
 Распиновка ваших плат (сверьте проводку по схеме):
   Распиновка Octopus Pro v1.1 H723: <INSTALL>/pinouts/BTT/Octopus_Pro/v1_1/pinout.jpg
-    онлайн: https://github.com/dmitry-sorkin/vostok_configuration/blob/main/installer/pinouts/BTT/Octopus_Pro/v1_1/pinout.jpg
+    онлайн: https://github.com/ejcom/vostok-installer/blob/main/pinouts/BTT/Octopus_Pro/v1_1/pinout.jpg
   Внимание, Octopus Pro v1.1 H723: в v1.1 часть пинов изменена относительно v1.0 и не совпадает с листами/конфигами v1.0: HE0=PA0 (было PA2), HE2=PB0 (было PB10), Motor3-EN=PA2 (было PA0), RGB=PB10 (было PB0); Motor3-EN на картинке не указан. Список изменений: https://github.com/bigtreetech/BIGTREETECH-OCTOPUS-Pro#changes-in-v11-compared-to-v10
   Схема Fysetc H36 v1.3: <INSTALL>/pinouts/Fysetc/H36/v1_3/schematic.pdf
-    онлайн: https://github.com/dmitry-sorkin/vostok_configuration/blob/main/installer/pinouts/Fysetc/H36/v1_3/schematic.pdf
+    онлайн: https://github.com/ejcom/vostok-installer/blob/main/pinouts/Fysetc/H36/v1_3/schematic.pdf
 ВНИМАНИЕ: Платы голов прошиты на столе, canbus_uuid получены по UID чипов и на шине НЕ проверены.
   После установки электроники в принтер подайте 24 В и выполните: <INSTALL>/install_vostok.sh --check-can
   Команда прочитает UUID с шины CAN, исправит devices.tsv и printer.cfg и перезапустит Klipper.
