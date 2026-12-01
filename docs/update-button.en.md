@@ -14,4 +14,4 @@ From a terminal:
 ./update_klipper_mcu.sh --no-update --force-flash # re-flash with the current version
 ```
 
-**Do not press Stop** on `mcu-update` while flashing. The button can be installed on its own, without the installer: `./install_fluidd_button.sh` (`--dry-run`, `--uninstall`). The Klipper fork cannot be updated by the stock Update Manager button, which is why this one exists: after the host is updated the boards must be re-flashed, otherwise Klipper does not start (`MCU Protocol error`).
+**Do not press Stop** on `mcu-update` while flashing. The button can be installed on its own, without the installer: `./install_fluidd_button.sh` (`--dry-run`, `--uninstall`). When the installer moves to another directory (for example, after the move to the separate repository), run it from the new directory: the `mcu-update.service` unit is rewritten with the new path, while `moonraker.asvc`, the drop-in and the macro stay as they were. The Klipper fork cannot be updated by the stock Update Manager button, which is why this one exists: after the host is updated the boards must be re-flashed, otherwise Klipper does not start (`MCU Protocol error`).

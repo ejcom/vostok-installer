@@ -11,14 +11,14 @@ Scripts that set up a VOSTOK on a clean system following the [💾 Electronics f
 You need a Debian-like system (Armbian, Raspberry Pi OS, BTT Pi, etc.), a regular user with `sudo`, internet access and the boards connected over USB.
 
 ```bash
-git clone https://github.com/dmitry-sorkin/vostok_configuration.git
-cd vostok_configuration/installer
+git clone https://github.com/ejcom/vostok-installer.git
+cd vostok-installer
 
 ./install_vostok.sh --dry-run   # show all steps without changing anything (optional)
 ./install_vostok.sh             # installation: answer the questions and follow the prompts
 ```
 
-The installer detects the boards, installs the software, flashes the boards, builds the printer config, and installs the update button and the Fluidd theme. Afterwards check `electronics_*.cfg` against your wiring and check the toolhead thermistors ([details](docs/install.en.md)). Keep the clone directory in place: the update button runs the scripts from it.
+The installer detects the boards, installs the software, flashes the boards, builds the printer config, and installs the update button and the Fluidd theme. Afterwards check `electronics_*.cfg` against your wiring and check the toolhead thermistors ([details](docs/install.en.md)). Keep the `vostok-installer` directory in place: the update button runs the scripts from it. The printer configuration (`printer.cfg`, `printer_base.cfg`, `electronics_*.cfg`) is taken from a clone of [vostok_configuration](https://github.com/dmitry-sorkin/vostok_configuration) — from the directory above the installer (the former `vostok_configuration/installer` layout) or from the neighboring `../vostok_configuration`; without a clone the `main` archive is downloaded ([details](docs/install.en.md)).
 
 Mainboards: Octopus Pro (H723 — verified; F446, F429), Manta M8P (v2.0 — verified), Fysetc Spider, FLY-C8, Octopus (non-Pro) and Max EZ, Kraken, LDO Leviathan, FLY Super8 / Super8 Pro, MKS Monster8 V2; select with `--main <id>`, list with `./install_vostok.sh --list-boards`. ⚠️ The other boards are **not yet verified on hardware**; the list of what is unverified: [docs/hardware.en.md](docs/hardware.en.md#mainboards).
 
@@ -26,7 +26,7 @@ Mainboards: Octopus Pro (H723 — verified; F446, F429), Manta M8P (v2.0 — ver
 
 | Section | What it covers |
 |---|---|
-| [Boards and directory contents](docs/hardware.en.md) | supported boards, what is in `installer/` |
+| [Boards and repository contents](docs/hardware.en.md) | supported boards, what is in the repository |
 | [Board pinouts](pinouts/README.en.md) | pinout images per board, sources, how to add one |
 | [Requirements and checks](docs/requirements.en.md) | what the script checks before installing |
 | [Installation](docs/install.en.md) | launch, installer stages, `install_vostok.sh` options |
@@ -38,3 +38,11 @@ Mainboards: Octopus Pro (H723 — verified; F446, F429), Manta M8P (v2.0 — ver
 | [What has been tested](docs/tested.en.md) | what was tested on hardware and what was not |
 | [Removal](docs/uninstall.en.md) | how to remove the button and the theme |
 | [Changelog](CHANGELOG.en.md) | what is new in each version |
+
+## License
+
+Code and documentation — [MIT](LICENSE). Exceptions:
+
+- board pinout images (`pinouts/`) belong to the board manufacturers and are stored here with the source named; their repositories do not state a licence (see [`pinouts/SOURCES.tsv`](pinouts/SOURCES.tsv));
+- the Tektur font (`klipperscreen-theme/fonts/`) — SIL Open Font License 1.1 (see the `OFL.txt` next to it);
+- `configs/*.config` and `templates/*.cfg` are derived from the Klipper and vostok_configuration configs; the licences of the source repositories apply to them.

@@ -18,7 +18,7 @@
 
 Ручной повтор: katapult остаётся в плате, Klipper на это время остановлен.
 1. `ls /dev/serial/by-id/` — плата может быть `usb-katapult_…`. Нет — дважды быстро нажмите RESET.
-2. `python3 ~/katapult/scripts/flashtool.py -d /dev/serial/by-id/usb-katapult_… -f installer/firmware/<файл>.bin`
+2. `python3 ~/katapult/scripts/flashtool.py -d /dev/serial/by-id/usb-katapult_… -f <каталог установщика>/firmware/<файл>.bin`
 3. CAN: `ip -s -d link show can0` (`state UP`, `bitrate 1000000`, ошибок нет). На шине должно быть около 60 Ом (два терминатора по 120 Ом), состояние BUS-OFF лечится перезапуском интерфейса: `sudo ip link set can0 down type can && sudo ip link set can0 up type can bitrate 1000000`.
 4. `sudo systemctl start klipper`.
 

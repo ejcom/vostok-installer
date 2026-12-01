@@ -9,8 +9,8 @@
 Нужна Debian-подобная система (Armbian, Raspberry Pi OS, BTT Pi и т. п.), обычный пользователь с `sudo`, интернет и подключённые по USB платы. Питание 24 В для прошивки по USB не нужно: платы голов по умолчанию прошиваются «на столе» по DFU. Источник 24 В и CAN-кабели нужны только для варианта «Klipper по CAN» и для проверки `canbus_uuid` после установки электроники в принтер.
 
 ```bash
-git clone https://github.com/dmitry-sorkin/vostok_configuration.git
-cd vostok_configuration/installer
+git clone https://github.com/ejcom/vostok-installer.git
+cd vostok-installer
 
 ./install_vostok.sh --only-detect   # что видит скрипт, ничего не меняет
 ./install_vostok.sh --dry-run       # все шаги и команды без изменений
@@ -19,7 +19,7 @@ cd vostok_configuration/installer
 ./configure_vostok.sh --dry-run     # только настройка конфига, без установки и прошивки
 ```
 
-Каталог клона должен остаться на месте: кнопка обновления запускает скрипты из него. Если установщик запущен из клона, конфигурацию принтера он берёт оттуда же (удобно проверять форки и PR); иначе скачивает `main`. Переменная `VOSTOK_CFG_LOCAL=0` заставляет всегда скачивать, `VOSTOK_CFG_LOCAL=/путь` — взять свой каталог.
+Каталог установщика должен остаться на месте: кнопка обновления запускает скрипты из него. Конфигурацию принтера (`VOSTOK_CFG_LOCAL=auto`, по умолчанию) установщик ищет в клоне vostok_configuration: сначала в каталоге над установщиком (прежний лейаут `vostok_configuration/installer`; удобно проверять форки и PR), затем в `../vostok_configuration` (два клона рядом, например `~/vostok-installer` и `~/vostok_configuration`); в кандидате должны быть `printer.cfg` и `printer_base.cfg`, иначе он пропускается. Нет клона — скачивается `main`. Переменная `VOSTOK_CFG_LOCAL=0` заставляет всегда скачивать, `VOSTOK_CFG_LOCAL=/путь` — взять свой каталог.
 
 ## Что делает установщик
 

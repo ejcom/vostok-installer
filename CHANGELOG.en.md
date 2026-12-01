@@ -4,6 +4,16 @@
 
 The current version is stored in the `VERSION` file (`-V`/`--version` in every script). Description: [README.en.md](README.en.md).
 
+## 1.9 — 2026-12-01
+
+The installer moved out of `vostok_configuration` into its own repository, https://github.com/ejcom/vostok-installer (history preserved with `git subtree split`; the repository root is the former `installer/` directory). Code and documentation are MIT (`LICENSE`); exceptions are listed in the README.
+
+- Quick start: `git clone https://github.com/ejcom/vostok-installer.git && cd vostok-installer`.
+- `VOSTOK_CFG_LOCAL=auto` (the default): the printer configuration is taken from a `vostok_configuration` clone when the installer lives inside it (the former `vostok_configuration/installer` layout) or when the clone sits next to the installer directory (`../vostok_configuration`, for example `~/vostok-installer` next to `~/vostok_configuration`); a candidate must contain `printer.cfg` and `printer_base.cfg`, otherwise it is skipped; without a clone the `main` archive is downloaded. `0`/`no`/`off` and an explicit path work as before.
+- Pinout web links (`VOSTOK_PINOUT_URL`) point at `ejcom/vostok-installer/blob/main/pinouts/` by default.
+- For those who installed from `vostok_configuration/installer`: after that repository is updated the scripts in `installer/` disappear and the `mcu-update` service will point to a removed path. Clone `vostok-installer`, carry over `devices.tsv`, `firmware/`, `build/` and run `./install_fluidd_button.sh` again (the unit is rewritten, nothing else is touched). The guide is in `installer/README.md` of the configuration repository.
+- Tests: `test_local_cfg_root` now uses a temporary directory; new golden cases `install/dry_separate_repo_sibling_clone` and `install/dry_separate_repo_no_clone`; references re-recorded only for the pinout links (`install/*`, `install_matrix/*`, `configure/*`) and the `VOSTOK_CFG_LOCAL` line in the `configure_vostok.sh` help.
+
 ## 1.8 — 2026-10-17
 
 Configurator pin presets for boards that had none (done: Spider v2.x, Kraken, Octopus Max EZ, MKS Monster8 V2, FLY-C8, FLY Super8, Spider v3.0 F446 and the EBB36/42 v1.0, EBB36 Gen2, EBB42 Gen2 and SHT36 v2 heads).

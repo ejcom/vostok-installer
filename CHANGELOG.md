@@ -4,6 +4,16 @@
 
 Текущая версия записана в файле `VERSION` (`-V`/`--version` у всех скриптов). Описание: [README.md](README.md).
 
+## 1.9 — 2026-12-01
+
+Установщик вынесен из `vostok_configuration` в отдельный репозиторий https://github.com/ejcom/vostok-installer (история сохранена: `git subtree split`; корень репозитория — прежний каталог `installer/`). Код и документация — MIT (`LICENSE`); исключения перечислены в README.
+
+- Быстрый старт: `git clone https://github.com/ejcom/vostok-installer.git && cd vostok-installer`.
+- `VOSTOK_CFG_LOCAL=auto` (по умолчанию): конфигурация принтера берётся из клона `vostok_configuration`, если установщик лежит внутри него (прежний лейаут `vostok_configuration/installer`) или клон лежит рядом с каталогом установщика (`../vostok_configuration`, например `~/vostok-installer` и `~/vostok_configuration`); в кандидате нужны `printer.cfg` и `printer_base.cfg`, иначе он пропускается; нет клона — скачивается архив `main`. `0`/`no`/`off` и явный путь работают как прежде.
+- Веб-ссылки распиновки (`VOSTOK_PINOUT_URL`) по умолчанию ведут на `ejcom/vostok-installer/blob/main/pinouts/`.
+- Тем, кто ставил из `vostok_configuration/installer`: после обновления того репозитория скрипты в `installer/` исчезнут, а сервис `mcu-update` будет указывать на удалённый путь. Клонируйте `vostok-installer`, перенесите `devices.tsv`, `firmware/`, `build/` и повторно запустите `./install_fluidd_button.sh` (юнит перепишется, остальное не тронется). Инструкция — в `installer/README.md` репозитория конфигов.
+- Тесты: `test_local_cfg_root` переведён на временный каталог; новые golden-кейсы `install/dry_separate_repo_sibling_clone` и `install/dry_separate_repo_no_clone`; эталоны пересняты только по ссылкам распиновки (`install/*`, `install_matrix/*`, `configure/*`) и строке `VOSTOK_CFG_LOCAL` в справке `configure_vostok.sh`.
+
 ## 1.8 — 2026-10-17
 
 Пресеты пинов конфигуратора для плат, у которых их не было (сделаны Spider v2.x, Kraken, Octopus Max EZ, MKS Monster8 V2, FLY-C8, FLY Super8, Spider v3.0 F446 и головы EBB36/42 v1.0, EBB36 Gen2, EBB42 Gen2 и SHT36 v2).

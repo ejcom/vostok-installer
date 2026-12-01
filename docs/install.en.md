@@ -9,8 +9,8 @@
 You need a Debian-like system (Armbian, Raspberry Pi OS, BTT Pi, etc.), a regular user with `sudo`, internet access and the boards connected over USB. 24 V power is not needed for USB flashing: toolhead boards are flashed "on the bench" over DFU by default. A 24 V supply and CAN cables are needed only for the "Klipper over CAN" option and for verifying `canbus_uuid` after the electronics are installed in the printer.
 
 ```bash
-git clone https://github.com/dmitry-sorkin/vostok_configuration.git
-cd vostok_configuration/installer
+git clone https://github.com/ejcom/vostok-installer.git
+cd vostok-installer
 
 ./install_vostok.sh --only-detect   # what the script sees, changes nothing
 ./install_vostok.sh --dry-run       # all steps and commands, no changes
@@ -19,7 +19,7 @@ cd vostok_configuration/installer
 ./configure_vostok.sh --dry-run     # config setup only, no installation or flashing
 ```
 
-Keep the clone where it is: the update button runs the scripts from it. When the installer is started from a clone, it takes the printer configuration from that clone (handy for testing forks and PRs); otherwise it downloads `main`. `VOSTOK_CFG_LOCAL=0` forces the download, `VOSTOK_CFG_LOCAL=/path` uses your own directory.
+Keep the installer directory in place: the update button runs the scripts from it. With `VOSTOK_CFG_LOCAL=auto` (the default) the installer looks for the printer configuration in a vostok_configuration clone: first in the directory above the installer (the former `vostok_configuration/installer` layout; handy for testing forks and PRs), then in `../vostok_configuration` (two clones side by side, for example `~/vostok-installer` and `~/vostok_configuration`); a candidate must contain `printer.cfg` and `printer_base.cfg`, otherwise it is skipped. Without a clone `main` is downloaded. `VOSTOK_CFG_LOCAL=0` forces the download, `VOSTOK_CFG_LOCAL=/path` uses your own directory.
 
 ## What the installer does
 

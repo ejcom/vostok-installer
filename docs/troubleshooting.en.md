@@ -18,7 +18,7 @@ If `flashtool.py` cannot write Klipper through katapult, choose "Flash Klipper d
 
 Manual retry: katapult stays in the board, Klipper stays stopped meanwhile.
 1. `ls /dev/serial/by-id/` — the board may be `usb-katapult_…`. If not, double-press RESET quickly.
-2. `python3 ~/katapult/scripts/flashtool.py -d /dev/serial/by-id/usb-katapult_… -f installer/firmware/<file>.bin`
+2. `python3 ~/katapult/scripts/flashtool.py -d /dev/serial/by-id/usb-katapult_… -f <installer directory>/firmware/<file>.bin`
 3. CAN: `ip -s -d link show can0` (`state UP`, `bitrate 1000000`, no errors). The bus should measure about 60 Ω (two 120 Ω terminators); BUS-OFF is cured by restarting the interface: `sudo ip link set can0 down type can && sudo ip link set can0 up type can bitrate 1000000`.
 4. `sudo systemctl start klipper`.
 
