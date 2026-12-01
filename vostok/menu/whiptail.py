@@ -164,12 +164,17 @@ class DialogBackend:
         h = min(rows - 1, len(lines) + 6)
         return max(6, h), w
 
-    def _geom_menu(self, text: str, labels: Sequence[str], n_items: int) -> Tuple[int, int, int]:
+    def _geom_menu(self, text: str, labels: Sequence[str], n_items: int,
+                   *, check: bool = False) -> Tuple[int, int, int]:
         rows, cols = self.term.size()
         max_w = max(20, cols - 2)
         label_w = max([disp_width(l) for l in labels] or [0])
         min_w = max(40, label_w + 12)
         w = min(max_w, max(min_w, max([disp_width(ln) for ln in text.split("\n")] or [0]) + 4))
+        if check:
+            # whiptail в чек-листах рисует строки на 1 шире остова: без запаса
+            # правая граница затирается (whiptail 0.52.21, ширина впритык)
+            w = min(max_w, w + 2)
         lines = wrap(text, max(10, w - 4))
         listh = min(n_items, max(1, rows - len(lines) - 8))
         h = min(rows - 1, len(lines) + listh + 8)
@@ -208,7 +213,7 @@ class DialogBackend:
                   ok: str = "OK", cancel: str = "Назад") -> Optional[List[str]]:
         tags = [t for t, _, _ in items]
         labels = [l for _, l, _ in items]
-        h, w, listh = self._geom_menu(text, labels, len(items))
+        h, w, listh = self._geom_menu(text, labels, len(items), check=True)
         argv = self._common(title)
         if ok:
             argv += ["--ok-button", ok]
