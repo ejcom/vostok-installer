@@ -316,3 +316,28 @@ $ update_klipper_mcu.sh --no-such-option
   MOONRAKER_URL (http://localhost:7125)  CONFIGS_DIR ($скрипт/configs)
   BOARDS_DIR ($скрипт/boards)  DEVICES_FILE ($скрипт/devices.tsv)  BYID_DIR (/dev/serial/by-id)
 ОШИБКА: неизвестная опция: --no-such-option
+@@@@ CASE help/vostok_menu
+$ vostok_menu.sh --help
+# rc=0
+Использование: vostok_menu.sh [опции]
+
+  --lang ru|en   язык меню (по умолчанию: сохранённый, затем VOSTOK_UI_LANG и окружение)
+  -V, --version  показать версию установщика
+  -h, --help     эта справка
+
+Полноэкранное меню установщика: установка и конфигуратор, обновление Klipper и прошивка плат,
+темы, диагностика. Нужны терминал (ssh или консоль) и whiptail - или dialog.
+$ vostok_menu.sh -V
+# rc=0
+VOSTOK installer 1.3a
+$ vostok_menu.sh --no-such-option
+# rc=1
+Использование: vostok_menu.sh [опции]
+
+  --lang ru|en   язык меню (по умолчанию: сохранённый, затем VOSTOK_UI_LANG и окружение)
+  -V, --version  показать версию установщика
+  -h, --help     эта справка
+
+Полноэкранное меню установщика: установка и конфигуратор, обновление Klipper и прошивка плат,
+темы, диагностика. Нужны терминал (ssh или консоль) и whiptail - или dialog.
+ОШИБКА: неизвестная опция: --no-such-option / unknown option: --no-such-option

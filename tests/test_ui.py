@@ -226,7 +226,8 @@ class CliTest(unittest.TestCase):
         import subprocess
         install = os.path.dirname(HERE)
         pr = subprocess.run([sys.executable, "-I", "-c", "import sys; sys.path.insert(0, %r); import vostok.cli, "
-                             "vostok.ui, vostok.system, vostok.boards, vostok.state, vostok.cfgfile, vostok.can_uuid"
+                             "vostok.ui, vostok.system, vostok.boards, vostok.state, vostok.cfgfile, vostok.can_uuid, "
+                             "vostok.menu, vostok.menu.cli_menu"
                              % install], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         self.assertEqual(pr.returncode, 0, pr.stderr)
         # python3 -m vostok при PYTHONPATH=installer (так будут вызывать обёртки); без команды - код 2

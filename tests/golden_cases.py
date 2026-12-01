@@ -60,7 +60,8 @@ STOCK_ELEC = "electronics_octopus_pro_v1.1_h723_5x2240_2xH36v1.3.cfg"
 # ----------------------------------------------------------------------------- справка и версия
 
 SCRIPTS = ["install_vostok.sh", "update_klipper_mcu.sh", "configure_vostok.sh",
-           "install_fluidd_button.sh", "install_fluidd_theme.sh", "install_klipperscreen_theme.sh"]
+           "install_fluidd_button.sh", "install_fluidd_theme.sh", "install_klipperscreen_theme.sh",
+           "vostok_menu.sh"]
 
 
 def _reg_help(script):

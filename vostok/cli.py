@@ -5,10 +5,10 @@ import os
 import sys
 from typing import Callable, Dict, List, Optional
 
-from . import VostokError, configurator, install, integrations, ui, update
+from . import VostokError, configurator, install, integrations, menu, ui, update
 
 # Реестр команд: имя -> main(argv) -> код выхода. Каждый агент добавляет только свою строку:
-# update, install, configure, button, theme, ks-theme.
+# update, install, configure, button, theme, ks-theme, menu.
 COMMANDS: Dict[str, Callable[[List[str]], int]] = {}
 COMMANDS["button"] = integrations.main_button
 COMMANDS["theme"] = integrations.main_theme
@@ -16,6 +16,7 @@ COMMANDS["ks-theme"] = integrations.main_ks_theme
 COMMANDS["update"] = update.main
 COMMANDS["configure"] = configurator.main
 COMMANDS["install"] = install.main
+COMMANDS["menu"] = menu.main
 
 
 def main(argv: Optional[List[str]] = None) -> int:
