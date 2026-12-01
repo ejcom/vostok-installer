@@ -1,0 +1,230 @@
+"""Тесты связки меню с командами (vostok/menu/actions.py): argv, run_stage, статусы, VOSTOK_PROG."""
+import os
+import subprocess
+import sys
+import unittest
+from unittest import mock
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+INSTALLER = os.path.dirname(HERE)
+sys.path.insert(0, INSTALLER)
+
+from tests.fakes import FakeRunner, Sandbox  # noqa: E402
+from vostok import VostokError, ui  # noqa: E402
+from vostok.menu import actions, i18n  # noqa: E402
+from vostok.menu.actions import (ButtonArgs, CALLS, ConfigureArgs, Facts, InstallArgs,  # noqa: E402
+                                 ThemeArgs, UpdateArgs, flash_only_args, run_stage, vostok_prog)
+from vostok.menu.menu import MenuApp  # noqa: E402
+from vostok.menu.whiptail import FakeBackend  # noqa: E402
+
+
+class FakeTerm:
+    def __init__(self):
+        self.events = []
+
+    def size(self):
+        return (24, 80)
+
+    def suspend(self):
+        self.events.append("suspend")
+
+    def resume(self):
+        self.events.append("resume")
+
+    def restore_termios(self):
+        self.events.append("termios")
+
+
+class TestArgvBuilders(unittest.TestCase):
+    def test_install_empty(self):
+        self.assertEqual(InstallArgs().argv(), [])
+
+    def test_install_full(self):
+        args = InstallArgs(main="octopus-pro-h723", heads="none", alps="2", heads_flash="dfu",
+                           main_flash="dfu", config_source="generate", dry_run=True,
+                           reflash=True, upgrade=True,
+                           stages={"software": False, "flash": True, "config": False,
+                                   "button": False, "theme": False})
+        self.assertEqual(args.argv(), ["--main", "octopus-pro-h723", "--heads", "none", "--alps", "2",
+                                       "--heads-flash", "dfu", "--main-flash", "dfu",
+                                       "--config-source", "generate",
+                                       "--skip-software", "--skip-config", "--skip-button",
+                                       "--skip-theme", "--reflash", "--upgrade", "--dry-run"])
+
+    def test_flash_only_variants(self):
+        base = InstallArgs(main="octopus-pro-h723", heads="v2", alps="1", heads_flash="dfu")
+        main = flash_only_args("main", base).argv()
+        for flag in ("--skip-software", "--skip-config", "--skip-button", "--skip-theme",
+                     "--skip-board", "alps", "heads", "--reflash", "--main"):
+            self.assertIn(flag, main)
+        self.assertNotIn("--skip-flash", main)
+        heads = flash_only_args("heads", base).argv()
+        self.assertIn("--heads-flash", heads)
+        self.assertIn("--skip-board", heads)
+        self.assertIn("main", heads)
+        alps = flash_only_args("alps", base).argv()
+        self.assertIn("heads", alps)
+        self.assertIn("main", alps)
+        everything = flash_only_args("all", base).argv()
+        self.assertIn("--reflash", everything)
+        self.assertNotIn("--skip-flash", everything)
+
+    def test_update_configure_theme_button(self):
+        self.assertEqual(UpdateArgs(force_flash=True, git_update=True).argv(),
+                         ["--force-flash", "--git-update"])
+        self.assertEqual(ConfigureArgs(main="h723", dry_run=True).argv(),
+                         ["--main", "h723", "--dry-run"])
+        self.assertEqual(ThemeArgs(kind="fluidd").argv(), [])
+        self.assertEqual(ThemeArgs(kind="ks", uninstall=True).argv(), ["--uninstall"])
+        self.assertEqual(ButtonArgs(with_macro=True).argv(), ["--with-macro"])
+        self.assertEqual(ButtonArgs(uninstall=True).argv(), ["--uninstall"])
+
+
+class TestRunStage(Sandbox):
+    def setUp(self):
+        super().setUp()
+        i18n.set_lang("ru")
+        self.app = MenuApp(FakeBackend())
+        self.term = FakeTerm()
+        self.backend = FakeBackend()
+
+    def test_ok_capture(self):
+        rec = []
+
+        def flow(argv):
+            rec.append(argv)
+            ui.info("строка вывода для окна")
+            return 0
+        with mock.patch.dict(CALLS, {"install": flow}):
+            res = run_stage(self.app, self.backend, self.term, "menu.inst.detect",
+                            lambda: CALLS["install"](["--only-detect"]), capture=True)
+        self.assertEqual(res.rc, 0)
+        self.assertEqual(rec, [["--only-detect"]])
+        self.assertEqual(self.term.events, ["suspend", "termios", "resume"])
+        self.assertEqual(self.app.backend.calls[0][0], "msgbox")    # вывод в окно, не на экран
+        self.assertIn("строка вывода для окна", self.app.backend.calls[0][1][1])
+        self.assertNotIn("===", self.out.getvalue())                # заголовка на экране нет
+
+    def test_vostok_error(self):
+        def boom(argv):
+            raise VostokError("нет диска")
+        with mock.patch.dict(CALLS, {"install": boom}):
+            res = run_stage(self.app, self.backend, self.term, "x", lambda: CALLS["install"]([]))
+        self.assertEqual(res.rc, 1)
+        self.assertIn("ОШИБКА: нет диска", res.text)
+
+    def test_interrupted(self):
+        def stop(argv):
+            raise KeyboardInterrupt()
+        with mock.patch.dict(CALLS, {"install": stop}):
+            res = run_stage(self.app, self.backend, self.term, "x", lambda: CALLS["install"]([]))
+        self.assertEqual(res.rc, 130)
+        self.assertTrue(res.interrupted)
+        self.assertEqual(self.app.backend.calls[0][1][0], "Прервано (Ctrl-C)")
+
+    def test_unexpected_exception_traceback_in_window(self):
+        def boom(argv):
+            raise RuntimeError("падение")
+        with mock.patch.dict(CALLS, {"install": boom}):
+            res = run_stage(self.app, self.backend, self.term, "x", lambda: CALLS["install"]([]))
+        self.assertEqual(res.rc, 1)
+        self.assertIn("RuntimeError: падение", res.text)
+        self.assertEqual(self.app.backend.calls[0][0], "msgbox")
+
+    def test_ui_options_restored(self):
+        saved = (ui.opts.yes, ui.opts.dry_run, ui.opts.log_file)
+        with mock.patch.dict(CALLS, {"install": lambda argv: 0}):
+            run_stage(self.app, self.backend, self.term, "x", lambda: CALLS["install"]([]))
+        self.assertEqual((ui.opts.yes, ui.opts.dry_run, ui.opts.log_file), saved)
+
+    def test_screen_output_captured_too(self):
+        def flow(argv):
+            ui.info("строка ui")
+            from vostok.install import _echo
+            _echo("строка _echo")
+            return 0
+        with mock.patch.dict(CALLS, {"install": flow}):
+            res = run_stage(self.app, self.backend, self.term, "x", lambda: CALLS["install"]([]))
+        self.assertIn("строка ui", res.text)
+        self.assertIn("строка _echo", res.text)
+        self.assertIn("строка ui", self.out.getvalue())     # живой вывод остался на экране
+
+    def test_tee_output_captured(self):
+        def flow(argv):
+            sys.stdout.write("поток dfu-util\n")
+            sys.stdout.flush()
+            return 0
+        with mock.patch.dict(CALLS, {"install": flow}):
+            res = run_stage(self.app, self.backend, self.term, "x", lambda: CALLS["install"]([]))
+        self.assertIn("поток dfu-util", res.text)
+
+
+class TestVostokProg(Sandbox):
+    def test_set_and_restore(self):
+        facts = Facts.from_environ({"HOME": str(self.home)})
+        saved = os.environ.get("VOSTOK_PROG")
+        try:
+            with vostok_prog(facts, "install_fluidd_button.sh"):
+                self.assertEqual(os.environ["VOSTOK_PROG"],
+                                 os.path.join(facts.install_dir, "install_fluidd_button.sh"))
+            self.assertEqual(os.environ.get("VOSTOK_PROG"), saved)
+        finally:
+            if saved is None:
+                os.environ.pop("VOSTOK_PROG", None)
+
+
+class TestStatuses(Sandbox):
+    def make_facts(self):
+        return Facts.from_environ({"HOME": str(self.home), "PRINTER_DATA": str(self.pd),
+                                   "DEVICES_FILE": str(self.tmp / "devices.tsv"),
+                                   "STATE_FILE": str(self.tmp / "flashed.tsv")})
+
+    def test_install_status(self):
+        f = self.make_facts()
+        self.assertEqual(actions.status_install(f), i18n.tr("st.none"))
+        os.makedirs(os.path.join(self.home, "klipper", ".git"))
+        (self.pd / "config" / "printer.cfg").write_text("[include printer_base.cfg]\n")
+        self.assertEqual(actions.status_install(f), i18n.tr("st.partial"))
+        os.makedirs(os.path.join(self.home, "fluidd"))
+        (self.home / "fluidd" / "config.json").write_text("{}")
+        with open(f.devices_file, "w", encoding="utf-8") as fh:
+            fh.write("serial\tcfg\tusb\n")
+        self.assertEqual(actions.status_install(f), i18n.tr("st.installed"))
+
+    def test_devices_and_themes(self):
+        f = self.make_facts()
+        self.assertEqual(actions.status_devices(f), i18n.tr("st.nofile"))
+        with open(f.devices_file, "w", encoding="utf-8") as fh:
+            fh.write("a\tb\tusb\nc\td\tcan\n")
+        self.assertEqual(actions.status_devices(f), i18n.tr("st.entries", n=2))
+        self.assertEqual(actions.status_fluidd_theme(f), i18n.tr("st.cfg_no"))
+        os.makedirs(self.pd / "config" / ".fluidd-theme")
+        (self.pd / "config" / ".fluidd-theme" / "custom.css").write_text("/* x */")
+        self.assertEqual(actions.status_fluidd_theme(f), i18n.tr("st.cfg_yes"))
+        with mock.patch.object(actions, "BUTTON_UNIT", str(self.tmp / "mcu-update.service")):
+            self.assertEqual(actions.status_button(f), i18n.tr("st.cfg_no"))
+            (self.tmp / "mcu-update.service").write_text("[Unit]\n")
+            self.assertEqual(actions.status_button(f), i18n.tr("st.cfg_yes"))
+
+    def test_klipper_version_and_printing(self):
+        f = self.make_facts()
+        self.assertEqual(actions.klipper_version(f, FakeRunner()), "")   # нет ~/klipper/.git
+        os.makedirs(os.path.join(self.home, "klipper", ".git"))
+        rn = FakeRunner().on(("git", "-C", mock.ANY, "describe", "--tags", "--always"),
+                             out="v0.12.0-9\n")
+        self.assertEqual(actions.klipper_version(f, rn), "v0.12.0-9")
+        with mock.patch.object(actions.urllib.request, "urlopen", side_effect=OSError("нет")):
+            self.assertFalse(actions.printing_now(f))
+
+    def test_mcu_update_active(self):
+        f = self.make_facts()
+        rn = FakeRunner(default_rc=0)
+        with mock.patch.object(actions, "Runner", return_value=rn):
+            self.assertTrue(actions.mcu_update_active())
+        rn = FakeRunner(default_rc=1)
+        with mock.patch.object(actions, "Runner", return_value=rn):
+            self.assertFalse(actions.mcu_update_active())
+
+
+if __name__ == "__main__":
+    unittest.main()

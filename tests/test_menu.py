@@ -1,0 +1,169 @@
+"""Тесты каркаса экранов (vostok/menu/menu.py): навигация, статусы, окна текста и файлов."""
+import os
+import sys
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+INSTALLER = os.path.dirname(HERE)
+sys.path.insert(0, INSTALLER)
+
+from vostok import VostokError  # noqa: E402
+from vostok.menu import i18n  # noqa: E402
+from vostok.menu.menu import Item, MenuApp, Screen  # noqa: E402
+from vostok.menu.whiptail import FakeBackend  # noqa: E402
+
+
+def label_of(fb, n=0):
+    return fb.calls[n]
+
+
+class TestNavigation(unittest.TestCase):
+    def setUp(self):
+        i18n.set_lang("ru")
+
+    def test_into_submenu_and_back(self):
+        fb = FakeBackend(answers=["sub", None, None])
+        app = MenuApp(fb)
+        root = Screen("menu.root.title", items=[
+            Item("one", "menu.install"),
+            Item("sub", "menu.firmware", items=[Item("x", "menu.fw.update")]),
+        ])
+        self.assertEqual(app.run(root), 0)
+        titles = [c[1][0] for c in fb.calls if c[0] == "menu"]
+        self.assertEqual(titles[0], "Установщик VOSTOK")
+        self.assertEqual(titles[1], "Прошивка и обновление")     # подменю с заголовком пункта
+        self.assertEqual(titles[-1], "Установщик VOSTOK")        # возврат в корень перед выходом
+
+    def test_action_runs_and_returns(self):
+        ran = []
+        fb = FakeBackend(answers=["act", None])
+        app = MenuApp(fb)
+        root = Screen("menu.root.title", items=[
+            Item("act", "menu.about", run=lambda: ran.append(1)),
+        ])
+        self.assertEqual(app.run(root), 0)
+        self.assertEqual(ran, [1])
+
+    def test_error_window_menu_continues(self):
+        fb = FakeBackend(answers=["bad", None])
+        app = MenuApp(fb)
+
+        def boom():
+            raise VostokError("сломалось")
+        root = Screen("menu.root.title", items=[Item("bad", "menu.about", run=boom)])
+        self.assertEqual(app.run(root), 0)
+        kinds = [c[0] for c in fb.calls]
+        self.assertIn("msgbox", kinds)
+        self.assertEqual(fb.calls[1][1][0], "Ошибка")      # заголовок окна ошибки
+        self.assertEqual(fb.calls[1][1][1], "сломалось")   # текст - сообщение
+
+    def test_keyboard_interrupt_exit_code(self):
+        fb = FakeBackend(answers=["bad"])
+        app = MenuApp(fb)
+
+        def stop():
+            raise KeyboardInterrupt()
+        root = Screen("menu.root.title", items=[Item("bad", "menu.about", run=stop)])
+        self.assertEqual(app.run(root), 130)
+
+    def test_exit_code_130_at_menu(self):
+        app = MenuApp(FakeBackend())
+        root = Screen("menu.root.title", items=[Item("one", "menu.install")])
+
+        def raise_interrupt(*args, **kwargs):
+            raise KeyboardInterrupt()
+        # Ctrl-C прямо во время рисования окна: backend.menu бросает KeyboardInterrupt
+        app.backend.menu = raise_interrupt
+        self.assertEqual(app.run(root), 130)
+
+
+class TestStatusColumn(unittest.TestCase):
+    def test_status_aligned_and_fit(self):
+        fb = FakeBackend(answers=[None])
+        app = MenuApp(fb)
+        root = Screen("menu.root.title", items=[
+            Item("a", "menu.install", status=lambda: "установлен"),
+            Item("b", "menu.firmware"),
+            Item("c", "menu.settings", status=lambda: "ru"),
+            Item("d", "menu.about", enabled=False, status=lambda: "скрыт"),
+        ])
+        app.run(root)
+        items = fb.calls[0][1][2]
+        by_tag = dict(items)
+        self.assertIn("[установлен]", by_tag["a"])
+        self.assertIn("[ru]", by_tag["c"])
+        self.assertNotIn("[", by_tag["b"])
+        self.assertNotIn("скрыт", by_tag["d"])          # у отключённого статуса нет
+
+    def test_status_error_is_unknown(self):
+        fb = FakeBackend(answers=[None])
+        app = MenuApp(fb)
+
+        def boom():
+            raise RuntimeError("x")
+        root = Screen("menu.root.title", items=[Item("a", "menu.install", status=boom)])
+        app.run(root)
+        self.assertIn("[неизвестно]", dict(fb.calls[0][1][2])["a"])
+
+    def test_default_selection_remembered(self):
+        fb = FakeBackend(answers=["sub", "x", None, None])
+        app = MenuApp(fb)
+        root = Screen("menu.root.title", items=[
+            Item("sub", "menu.firmware", items=[Item("x", "menu.fw.update"), Item("y", "menu.fw.reflash")]),
+        ])
+        app.run(root)
+        menu_calls = [c for c in fb.calls if c[0] == "menu"]
+        self.assertIsNone(menu_calls[0][2]["default"])         # корень
+        self.assertIsNone(menu_calls[1][2]["default"])         # подменю, первый вход
+        self.assertEqual(menu_calls[2][2]["default"], "x")     # перерисовка подменю - прежний выбор
+        self.assertEqual(menu_calls[3][2]["default"], "sub")   # возврат в корень - прежний выбор
+
+
+class TestTextWindows(unittest.TestCase):
+    def test_short_text_msgbox(self):
+        fb = FakeBackend()
+        app = MenuApp(fb)
+        app.show_text("about.title", "привет")
+        self.assertEqual(fb.calls[0][0], "msgbox")
+
+    def test_long_text_textbox_temp_removed(self):
+        fb = FakeBackend()
+        app = MenuApp(fb)
+        paths = []
+        real_textbox = fb.textbox
+
+        def spy(title, path):
+            paths.append(path)
+            self.assertTrue(os.path.isfile(path))
+            real_textbox(title, path)
+        fb.textbox = spy
+        app.show_text("about.title", "\n".join("строка %d" % i for i in range(40)))
+        self.assertEqual(fb.calls[0][0], "textbox")
+        self.assertFalse(os.path.isfile(paths[0]))       # временный файл удалён
+
+    def test_view_file_tail_and_missing(self):
+        import tempfile
+        fb = FakeBackend()
+        app = MenuApp(fb)
+        with tempfile.NamedTemporaryFile("w", suffix=".log", delete=False, encoding="utf-8") as f:
+            for i in range(200):
+                f.write("строка %d\n" % i)
+            path = f.name
+        try:
+            app.view_file("Журнал", path, tail_bytes=200)
+            self.assertEqual(fb.calls[0][0], "textbox")
+            app.view_file("Журнал", path + ".нет")
+            self.assertEqual(fb.calls[1][0], "msgbox")
+            self.assertIn("журнала нет", fb.calls[1][1][1])
+        finally:
+            os.unlink(path)
+
+    def test_choose_and_confirm_wrappers(self):
+        fb = FakeBackend(answers=["en", None])
+        app = MenuApp(fb)
+        self.assertEqual(app.choose("set.lang", [("ru", "lang.ru"), ("en", "lang.en")], default="ru"), "en")
+        self.assertIsNone(app.confirm("Продолжить?"))
+
+
+if __name__ == "__main__":
+    unittest.main()
