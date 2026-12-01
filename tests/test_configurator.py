@@ -1044,8 +1044,15 @@ class TestCommandLine(Base):
 class TestWrapper(unittest.TestCase):
     """Обёртка configure_vostok.sh: --help/-V/ошибки идут через python3 -m vostok configure."""
 
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.tmp = Path(self._tmp.name)
+
     def run_wrapper(self, *args):
         env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
+        # ошибки разбора опций пишутся в журнал: направим его во временный каталог, а не в ~/printer_data
+        env["LOG_FILE"] = str(self.tmp / "wrapper.log")
         return subprocess.run([str(INSTALLER / "configure_vostok.sh")] + list(args), stdout=subprocess.PIPE,
                               stderr=subprocess.PIPE, universal_newlines=True, env=env)
 

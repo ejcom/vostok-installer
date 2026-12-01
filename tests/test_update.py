@@ -786,9 +786,15 @@ class VerifyTest(BaseTest):
 
 
 class WrapperTest(unittest.TestCase):
+    def setUp(self):
+        self.tmpdir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmpdir.cleanup)
+
     def run_wrapper(self, path, *args):
         env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
         env.pop("PYTHONPATH", None)
+        # ошибки разбора опций пишутся в журнал: направим его во временный каталог, а не в ~/printer_data
+        env["LOG_FILE"] = os.path.join(self.tmpdir.name, "wrapper.log")
         return subprocess.run([path] + list(args), env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                               stderr=subprocess.PIPE, universal_newlines=True)
 
