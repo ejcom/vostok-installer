@@ -1,0 +1,6 @@
+.DS_Store
+build/
+firmware/
+devices.tsv
+__pycache__/
+*.pyc
