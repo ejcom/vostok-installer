@@ -16,6 +16,7 @@ cd vostok-installer
 
 ./install_vostok.sh --dry-run   # показать все шаги, ничего не меняя (по желанию)
 ./install_vostok.sh             # установка: ответьте на вопросы и следуйте подсказкам
+./vostok_menu.sh                # то же в виде полноэкранного меню (whiptail, ru/en): [docs/menu.md](docs/menu.md)
 ```
 
 Установщик сам определит платы, поставит ПО, прошьёт платы, соберёт конфиг принтера, поставит кнопку обновления и тему Fluidd. После установки сверьте `electronics_*.cfg` со своей проводкой и проверьте термисторы голов ([подробнее](docs/install.md)). Каталог `vostok-installer` должен остаться на месте: кнопка обновления запускает скрипты из него. Конфигурацию принтера (`printer.cfg`, `printer_base.cfg`, `electronics_*.cfg`) установщик берёт из клона [vostok_configuration](https://github.com/dmitry-sorkin/vostok_configuration) — из каталога над установщиком (прежний лейаут `vostok_configuration/installer`) или из соседнего каталога `../vostok_configuration`; нет клона — скачивает архив `main` ([подробнее](docs/install.md)).
@@ -30,6 +31,7 @@ cd vostok-installer
 | [Распиновка плат](pinouts/README.md) | картинки pinout по платам, источники, как добавить |
 | [Требования и проверки](docs/requirements.md) | что проверяет скрипт перед установкой |
 | [Установка](docs/install.md) | запуск, этапы установщика, опции `install_vostok.sh` |
+| [Полноэкранное меню](docs/menu.md) | `vostok_menu.sh`: установка, прошивка, темы и диагностика в виде меню (ru/en) |
 | [Настройка конфига](docs/configure.md) | `configure_vostok.sh` отдельно от установки; полное описание: [CONFIGURATOR.md](CONFIGURATOR.md) |
 | [Тема Fluidd и KlipperScreen](docs/theme.md) | оформление Fluidd и сенсорного экрана в стиле K3D VOSTOK |
 | [Кнопка обновления](docs/update-button.md) | обновление Klipper и прошивок плат из Fluidd |

@@ -11,8 +11,8 @@ This file provides guidance to coding agents (Claude Code, Codex) when working w
 ## Стек
 
 - Python 3.8+, только stdlib; работает и на системном Python (Debian 11 — 3.9).
-- `*.sh` — тонкие обёртки: `PYTHONPATH=<каталог скрипта> python3 -m vostok <install|update|configure|button|theme|ks-theme>`.
-- Внешние программы в рантайме: apt, git, dfu-util, gcc-arm-none-eabi, make, systemctl, katapult `flashtool.py`, pyserial.
+- `*.sh` — тонкие обёртки: `PYTHONPATH=<каталог скрипта> python3 -m vostok <install|update|configure|button|theme|ks-theme|menu>`.
+- Внешние программы в рантайме: apt, git, dfu-util, gcc-arm-none-eabi, make, systemctl, katapult `flashtool.py`, pyserial; для меню (`vostok/menu/`) — `whiptail` или `dialog`.
 - Golden-прогон требует systemd, Debian-подобную ОС и не-root (`tests/golden_runner.py`).
 
 ## Структура репозитория
@@ -24,8 +24,10 @@ update_klipper_mcu.sh        # Обновление Klipper и перепрош�
 install_fluidd_button.sh     # Сервис mcu-update для меню питания Fluidd.
 install_fluidd_theme.sh      # Тема Fluidd в стиле K3D VOSTOK.
 install_klipperscreen_theme.sh  # Тема KlipperScreen.
+vostok_menu.sh               # Полноэкранное меню установщика (whiptail/dialog): мастера, прошивка, темы, диагностика; ru/en.
 mcu-update.service.in        # Шаблон systemd-юнита кнопки (@SCRIPT@, @USER@, @HOME@, @PRINTER_DATA@, @FLASH_ARGS@).
-vostok/                      # Вся логика на Python: `python3 -m vostok <install|update|configure|button|theme|ks-theme>`.
+vostok/                      # Вся логика на Python: `python3 -m vostok <install|update|configure|button|theme|ks-theme|menu>`.
+vostok/menu/                 # Меню: окна (whiptail/dialog), i18n ru/en, мастера, перевод вопросов установщика (prompt_tr.py).
 boards/                      # Реестр плат (*.board: чип, пины CAN, VERIFIED, PINOUT, TEMPLATE, алиасы).
 configs/                     # Конфиги сборки Klipper и katapult (configs/katapult/); менять через tools/gen_configs.py.
 templates/                   # Генератор конфига электроники: пустой шаблон, пресеты плат (boards/), драйверы (drivers/).
@@ -44,7 +46,8 @@ CHANGELOG.md, CHANGELOG.en.md, VERSION  # История изменений и �
 2. Конфиги сборки: `tools/gen_configs.py --board <id>` (или `--force` — все).
 3. Картинка распиновки `pinouts/<Производитель>/<Плата>/<ревизия>/pinout.*` + строка в `pinouts/SOURCES.tsv` (источник, коммит, лицензия, sha256; целостность проверяет `test_pinouts`). Источник пинов — официальный cfg производителя или лист с `pinouts/` (читать глазами, помечать «сверьте»); пины не выдумывать.
 4. Пресет пинов главной платы — `templates/boards/main/<имя>.cfg` (поле `TEMPLATE` в `.board`); головы — `templates/boards/<имя>.cfg`.
-5. Проверить: `python3 -m unittest discover tests` и `tests/run_golden.sh`.
+5. Если у платы своё поле `DFU_HINT` — добавить его перевод в `vostok/menu/prompt_tr.py` (тест `test_menu_prompt_tr` проверяет полноту).
+6. Проверить: `python3 -m unittest discover tests` и `tests/run_golden.sh`.
 
 ## Рабочие файлы (не в git)
 

@@ -4,6 +4,15 @@
 
 The current version is stored in the `VERSION` file (`-V`/`--version` in every script). Description: [README.en.md](README.en.md).
 
+## 1.10 — 2026-12-01
+
+Full-screen installer menu: `./vostok_menu.sh` (or `python3 -m vostok menu`) — sections «Install & configurator», «Firmware & update», «Themes & services», «Info & diagnostics» in the `orangepi-config` style: nested lists with a status column, «Back»/«Exit», and a return to the menu after each action. Dialogs are drawn by `whiptail` (fallback: `dialog`).
+
+- The menu and the wizards are in Russian and English (`--lang`, `VOSTOK_UI_LANG`, saved to `~/.config/vostok-installer/ui.json`, a first-run chooser screen); the installer's questions and pauses during a run are translated too («Continue with this plan?», «put the board into DFU», the flashing-retry menu) — the table lives in `vostok/menu/prompt_tr.py` and its completeness is enforced by a test. Stage output and board registry texts stay Russian.
+- The wizards assemble the options of the existing commands and run exactly those: install (screens: board/toolheads/ALPS/flashing way/config source/stages/summary), Klipper update + MCU flashing, «Reflash a board» (main/toolheads/ALPS/all only), CAN check, Fluidd and KlipperScreen themes, the update button. Actions run on the regular screen (apt and build output visible as in the console), questions appear in dialogs; afterwards a window shows the result and the output tail. No new installation logic: command code and texts are unchanged, golden references were re-recorded only for the new wrapper's help (`help/vostok_menu`).
+- «Info & diagnostics»: connected MCUs (`--list`), board registry (`--list-boards`), `devices.tsv`/`flashed.tsv`, logs, system info and board pinouts — path and link for every sheet (an image cannot be shown in a terminal).
+- Without a terminal (`/dev/tty`, `TERM`) the menu refuses to start (a bilingual message, exit code 2); `sudo` and interactive KIAUH always see the real terminal. Keys: arrows/Enter, Esc or Tab-Tab-Enter — back/exit, Ctrl-C — interrupt. Documentation: [docs/menu.en.md](docs/menu.en.md).
+
 ## 1.9 — 2026-12-01
 
 The installer moved out of `vostok_configuration` into its own repository, https://github.com/ejcom/vostok-installer (history preserved with `git subtree split`; the repository root is the former `installer/` directory). Code and documentation are MIT (`LICENSE`); exceptions are listed in the README.

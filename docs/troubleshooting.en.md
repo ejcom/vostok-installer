@@ -23,3 +23,13 @@ Manual retry: katapult stays in the board, Klipper stays stopped meanwhile.
 4. `sudo systemctl start klipper`.
 
 The scripts print these hints themselves on errors.
+
+## The menu does not start
+
+`vostok_menu.sh` needs a real terminal and a dialog program:
+
+- **«the menu needs a terminal»** — the command was run outside a terminal (from a service, cron, or ssh without a tty). Run it via ssh or at a console;
+- **«TERM is empty or dumb»** — the `TERM` variable is not set: try `ssh -t` and check that a terminal emulator is installed;
+- **«neither whiptail nor dialog is installed»** — `sudo apt install whiptail`;
+- **garbled Russian text** — the terminal is not in UTF-8 (PuTTY: Configuration → Window → Translation → UTF-8; restart `screen` with `screen -U`); the menu itself switches to the `C.UTF-8` locale when the current one is not UTF-8;
+- **framesless or wrongly sized dialogs** — a stale terminal size in `screen`/`tmux`: recreate the session (`screen -U`; `tmux` updates its size itself) and check that `LINES`/`COLUMNS` are not exported manually.

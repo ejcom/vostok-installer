@@ -16,6 +16,7 @@ cd vostok-installer
 
 ./install_vostok.sh --dry-run   # show all steps without changing anything (optional)
 ./install_vostok.sh             # installation: answer the questions and follow the prompts
+./vostok_menu.sh                # the same as a full-screen menu (whiptail, ru/en): [docs/menu.en.md](docs/menu.en.md)
 ```
 
 The installer detects the boards, installs the software, flashes the boards, builds the printer config, and installs the update button and the Fluidd theme. Afterwards check `electronics_*.cfg` against your wiring and check the toolhead thermistors ([details](docs/install.en.md)). Keep the `vostok-installer` directory in place: the update button runs the scripts from it. The printer configuration (`printer.cfg`, `printer_base.cfg`, `electronics_*.cfg`) is taken from a clone of [vostok_configuration](https://github.com/dmitry-sorkin/vostok_configuration) — from the directory above the installer (the former `vostok_configuration/installer` layout) or from the neighboring `../vostok_configuration`; without a clone the `main` archive is downloaded ([details](docs/install.en.md)).
@@ -30,6 +31,7 @@ Mainboards: Octopus Pro (H723 — verified; F446, F429), Manta M8P (v2.0 — ver
 | [Board pinouts](pinouts/README.en.md) | pinout images per board, sources, how to add one |
 | [Requirements and checks](docs/requirements.en.md) | what the script checks before installing |
 | [Installation](docs/install.en.md) | launch, installer stages, `install_vostok.sh` options |
+| [Full-screen menu](docs/menu.en.md) | `vostok_menu.sh`: install, flashing, themes and diagnostics as a menu (ru/en) |
 | [Config setup](docs/configure.en.md) | `configure_vostok.sh` separately from the installation; full description: [CONFIGURATOR.en.md](CONFIGURATOR.en.md) |
 | [Fluidd and KlipperScreen theme](docs/theme.en.md) | Fluidd and the touchscreen in the K3D VOSTOK style |
 | [Update button](docs/update-button.en.md) | updating Klipper and board firmware from Fluidd |
