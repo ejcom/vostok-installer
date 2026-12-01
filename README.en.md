@@ -41,6 +41,11 @@ Mainboards: Octopus Pro (H723 — verified; F446, F429), Manta M8P (v2.0 — ver
 | [Removal](docs/uninstall.en.md) | how to remove the button and the theme |
 | [Changelog](CHANGELOG.en.md) | what is new in each version |
 
+## Authors
+
+- **Installer** — Dmitry Kostenko ([ejcom/vostok-installer](https://github.com/ejcom/vostok-installer)).
+- **The VOSTOK printer** is a project by Dmitry Sorkin: website [k3d.tech/vostok](https://k3d.tech/vostok/); the installation follows his [Electronics firmware](https://k3d.tech/vostok/manual/electronics/firmware/) guide, and the printer configuration comes from his repository [vostok_configuration](https://github.com/dmitry-sorkin/vostok_configuration).
+
 ## License
 
 Code and documentation — [MIT](LICENSE). Exceptions:

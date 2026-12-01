@@ -52,6 +52,13 @@ Section screens:
 
 ![About](img/menu/en/about.png)
 
+**About the authors.** The installer was written by Dmitry Kostenko
+([ejcom/vostok-installer](https://github.com/ejcom/vostok-installer)). It is not part of the printer
+project: the VOSTOK printer is a project by Dmitry Sorkin — website
+[k3d.tech/vostok](https://k3d.tech/vostok/); the installation follows his [Electronics firmware
+guide](https://k3d.tech/vostok/manual/electronics/firmware/), and the printer configuration comes
+from his repository [vostok_configuration](https://github.com/dmitry-sorkin/vostok_configuration).
+
 ## Install wizard
 
 Screens: main board → toolhead boards → ALPS → toolhead flashing way (dfu/can) and main board

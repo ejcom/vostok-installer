@@ -52,6 +52,13 @@
 
 ![О программе](img/menu/ru/about.png)
 
+**Об авторах.** Установщик разработал Дмитрий Костенко
+([ejcom/vostok-installer](https://github.com/ejcom/vostok-installer)). Установщик — не часть проекта
+принтера: VOSTOK — проект Дмитрия Соркина, сайт [k3d.tech/vostok](https://k3d.tech/vostok/),
+установка выполняется по его [гайду по прошивке
+электроники](https://k3d.tech/vostok/manual/electronics/firmware/), конфигурация принтера берётся
+из его репозитория [vostok_configuration](https://github.com/dmitry-sorkin/vostok_configuration).
+
 ## Мастер установки
 
 Экраны: главная плата → платы голов → ALPS → способ прошивки голов (dfu/can) и главной платы

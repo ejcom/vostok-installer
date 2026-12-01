@@ -177,13 +177,19 @@ _STRINGS: Dict[str, Dict[str, str]] = {
     "set.title": {"ru": "Настройки", "en": "Settings"},
     "about.title": {"ru": "О программе", "en": "About"},
     "about.text": {"ru": "Установщик VOSTOK {version}\n"
-                         "Репозиторий: {repo}\nГайд: {guide}\n"
+                         "Автор установщика: Дмитрий Костенко\n"
+                         "Репозиторий: {repo}\n"
+                         "Принтер VOSTOK - проект Дмитрия Соркина: https://k3d.tech/vostok/\n"
+                         "Гайд: {guide}\n"
                          "Окна: {backend}\nТерминал: {term}, {size}\nЯзык: {lang}\n"
                          "Настройки: {state}\n\n"
                          "Клавиши: стрелки и Enter - выбор, Esc или Tab-Tab-Enter - назад/выход, Ctrl-C - прервать.\n"
                          "В прокручиваемых окнах (итог, журнал): Tab к кнопке, затем Enter.",
                    "en": "VOSTOK installer {version}\n"
-                         "Repository: {repo}\nGuide: {guide}\n"
+                         "Installer author: Dmitry Kostenko\n"
+                         "Repository: {repo}\n"
+                         "The VOSTOK printer is a project by Dmitry Sorkin: https://k3d.tech/vostok/\n"
+                         "Guide: {guide}\n"
                          "Dialogs: {backend}\nTerminal: {term}, {size}\nLanguage: {lang}\n"
                          "Settings file: {state}\n\n"
                          "Keys: arrows and Enter - select, Esc or Tab-Tab-Enter - back/exit, Ctrl-C - interrupt.\n"

@@ -41,6 +41,11 @@ cd vostok-installer
 | [Удаление](docs/uninstall.md) | как убрать кнопку и тему |
 | [История изменений](CHANGELOG.md) | что нового в каждой версии |
 
+## Авторы
+
+- **Установщик** — Дмитрий Костенко ([ejcom/vostok-installer](https://github.com/ejcom/vostok-installer)).
+- **Принтер VOSTOK** — проект Дмитрия Соркина: сайт [k3d.tech/vostok](https://k3d.tech/vostok/); установка выполняется по его гайду [Прошивка электроники](https://k3d.tech/vostok/manual/electronics/firmware/), конфигурация принтера берётся из его репозитория [vostok_configuration](https://github.com/dmitry-sorkin/vostok_configuration).
+
 ## Лицензия
 
 Код и документация — [MIT](LICENSE). Исключения:
