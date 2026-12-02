@@ -148,6 +148,7 @@ $ install_klipperscreen_theme.sh --help
 
   --ks-dir DIR        каталог KlipperScreen (по умолчанию ~/KlipperScreen)
   --printer-data DIR  каталог printer_data (по умолчанию ~/printer_data)
+  --lang ru|en        язык KlipperScreen (по умолчанию VOSTOK_UI_LANG из окружения, иначе ru)
   --no-activate       только установить тему и шрифт, в KlipperScreen.conf не писать
   --force             перезаписать чужой каталог styles/vostok и сменить уже выбранную другую тему
   --uninstall         удалить тему и шрифт, вернуть тему material-dark
@@ -156,7 +157,7 @@ $ install_klipperscreen_theme.sh --help
   -V, --version       показать версию установщика
   -h, --help          эта справка
 
-Переменные окружения: PRINTER_DATA, KS_DIR, FONT_DIR.
+Переменные окружения: PRINTER_DATA, KS_DIR, FONT_DIR, VOSTOK_UI_LANG.
 $ install_klipperscreen_theme.sh -V
 # rc=0
 VOSTOK installer 1.3a
@@ -166,6 +167,7 @@ $ install_klipperscreen_theme.sh --no-such-option
 
   --ks-dir DIR        каталог KlipperScreen (по умолчанию ~/KlipperScreen)
   --printer-data DIR  каталог printer_data (по умолчанию ~/printer_data)
+  --lang ru|en        язык KlipperScreen (по умолчанию VOSTOK_UI_LANG из окружения, иначе ru)
   --no-activate       только установить тему и шрифт, в KlipperScreen.conf не писать
   --force             перезаписать чужой каталог styles/vostok и сменить уже выбранную другую тему
   --uninstall         удалить тему и шрифт, вернуть тему material-dark
@@ -174,7 +176,7 @@ $ install_klipperscreen_theme.sh --no-such-option
   -V, --version       показать версию установщика
   -h, --help          эта справка
 
-Переменные окружения: PRINTER_DATA, KS_DIR, FONT_DIR.
+Переменные окружения: PRINTER_DATA, KS_DIR, FONT_DIR, VOSTOK_UI_LANG.
 ОШИБКА: неизвестная опция: --no-such-option
 @@@@ CASE help/install_vostok
 $ install_vostok.sh --help

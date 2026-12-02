@@ -250,6 +250,54 @@ class TestRunStage(Sandbox):
         self.assertIn("начало вывода", text)                 # разделитель
         self.assertIn("\nстрока 0\n", text)                  # после разделителя - весь вывод с начала
 
+    def test_ui_lang_env(self):
+        """Язык меню - в VOSTOK_UI_LANG на время этапа (тема KlipperScreen пишет его в language);
+        после этапа переменная снимается или возвращается прежней, в том числе при сбое этапа."""
+        i18n.set_lang("en")
+        self.addCleanup(i18n.set_lang, "ru")
+        seen = []
+
+        def flow(argv):
+            seen.append(os.environ.get("VOSTOK_UI_LANG"))
+            return 0
+
+        def boom():
+            raise RuntimeError("сбой этапа")
+
+        with mock.patch.dict(os.environ):
+            os.environ.pop("VOSTOK_UI_LANG", None)
+            with mock.patch.dict(CALLS, {"install": flow}):
+                run_stage(self.app, self.backend, self.term, "x", lambda: CALLS["install"]([]))
+            self.assertEqual(seen, ["en"])
+            self.assertNotIn("VOSTOK_UI_LANG", os.environ)
+            os.environ["VOSTOK_UI_LANG"] = "ru"                      # чужое значение: вернуть на место
+            with mock.patch.dict(CALLS, {"install": boom}):
+                res = run_stage(self.app, self.backend, self.term, "x", lambda: CALLS["install"]([]))
+            self.assertEqual((res.rc, os.environ["VOSTOK_UI_LANG"]), (1, "ru"))
+
+    def test_ks_theme_gets_menu_lang(self):
+        """Пункт «Тема KlipperScreen» (настоящая команда, песочница): язык меню попадает в KlipperScreen.conf."""
+        ks = self.home / "KlipperScreen"
+        (ks / "styles" / "material-dark" / "images").mkdir(parents=True)
+        (ks / "styles" / "material-dark" / "images" / "a.svg").write_text("<svg/>", encoding="utf-8")
+        for lang in ("en", "ru"):
+            (ks / "ks_includes" / "locales" / lang).mkdir(parents=True)
+        conf = self.pd / "config" / "KlipperScreen.conf"
+        conf.write_text("[main]\ntheme = material-dark\n", encoding="utf-8")
+        self.addCleanup(i18n.set_lang, "ru")
+        with mock.patch.dict(os.environ, {"HOME": str(self.home), "PRINTER_DATA": str(self.pd), "KS_DIR": str(ks),
+                                          "FONT_DIR": str(self.tmp / "fonts")}), \
+                mock.patch("shutil.which", return_value=None):       # без настоящего fc-cache
+            os.environ.pop("VOSTOK_UI_LANG", None)
+            for lang in ("en", "ru"):
+                i18n.set_lang(lang)
+                res = run_stage(self.app, self.backend, self.term, "x", lambda: CALLS["ks-theme"](["-y"]))
+                self.assertEqual(res.rc, 0)
+                text = conf.read_text(encoding="utf-8")
+                self.assertIn("\nlanguage = %s\n" % lang, text)
+                self.assertIn("font_size = small", text)
+        self.assertNotIn("VOSTOK_UI_LANG", os.environ)
+
 
 class TestVostokProg(Sandbox):
     def test_set_and_restore(self):

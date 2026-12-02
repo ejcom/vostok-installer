@@ -1439,7 +1439,7 @@ $ install_vostok.sh --dry-run --main h723 --heads none --alps 0 -y --skip-softwa
 Шаги с железом:
   1. Octopus Pro v1.1 H723: katapult и Klipper по DFU (джампер BOOT0; можно выбрать katapult по DFU + Klipper через katapult), режим: USB
   2. Прошивки собираются из <INSTALL>/configs и <INSTALL>/configs/katapult
-Прошивка пропущена (--skip-flash): serial/UUID для printer.cfg неизвестны, впишите [mcu ...] вручную
+Прошивка пропущена (--skip-flash), конфигурация принтера не менялась (--skip-config)
 
 == Запуск Klipper ==
 [dry-run] systemctl start klipper; проверка ready и версий MCU

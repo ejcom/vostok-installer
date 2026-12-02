@@ -587,10 +587,18 @@ class Software:
         if run(["bash", script], check=False, tee=True, env=KS_INSTALL_ENV).returncode != 0:
             ui.warn("KlipperScreen установить не удалось; позже: bash %s" % script)
             return False
-        if not self.runner.dry_run and not os.path.isfile(KS_SERVICE_FILE):
+        if self.runner.dry_run:
+            return True
+        if not os.path.isfile(KS_SERVICE_FILE):
             # в скрипте нет set -e: после сбоя sudo посреди установки он может завершиться с кодом 0
             ui.warn("служба KlipperScreen не создана (%s): повторите bash %s" % (KS_SERVICE_FILE, script))
             return False
+        ui.ok("KlipperScreen установлен: служба KlipperScreen.service")
+        if ui.local_console():
+            # X-сервер KlipperScreen занимает свободную виртуальную консоль и делает её активной (на стенде
+            # 2026-12-02 - tty2), то есть экран с установщиком. По SSH подсказка не нужна.
+            ui.info("KlipperScreen запущен и занял локальный экран. Если вы работаете с клавиатуры и монитора, "
+                    "вернитесь в консоль установщика (Ctrl+Alt+F1 … F6): установка продолжается.")
         return True
 
 

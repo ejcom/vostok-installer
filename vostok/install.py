@@ -1037,7 +1037,11 @@ def run(ctx: InstallContext) -> int:
             if not o.skip_config:
                 stage_config(ctx)
         else:
-            ui.info("Прошивка пропущена (--skip-flash): serial/UUID для printer.cfg неизвестны, впишите [mcu ...] вручную")
+            if o.skip_config:
+                # готовый принтер (в мастере сняты «Прошивка плат» и «Конфигурация принтера»): printer.cfg не трогали
+                ui.info("Прошивка пропущена (--skip-flash), конфигурация принтера не менялась (--skip-config)")
+            else:
+                ui.info("Прошивка пропущена (--skip-flash): serial/UUID для printer.cfg неизвестны, впишите [mcu ...] вручную")
         stage_start_klipper(ctx)
         if not o.skip_button:
             stage_button(ctx)

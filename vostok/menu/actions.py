@@ -139,7 +139,7 @@ def run_stage(app: MenuApp, backend: Backend, term: TerminalState, title: str, f
     try:
         with contextlib.redirect_stdout(Tee(real_out, buf) if not capture else buf), \
                 contextlib.redirect_stderr(Tee(real_err, buf) if not capture else buf), \
-                prompts.routed(backend, prompts.translate_en, ctx=stage_ctx):
+                ui_lang_env(), prompts.routed(backend, prompts.translate_en, ctx=stage_ctx):
             try:
                 rc = fn() or 0
             except VostokError as e:
@@ -173,6 +173,24 @@ def run_stage(app: MenuApp, backend: Backend, term: TerminalState, title: str, f
     if log_file and os.path.isfile(log_file) and app.confirm(i18n.tr("stage.open_log"), default_yes=False):
         app.view_file(i18n.tr("menu.info.logs"), log_file)
     return StageResult(rc, text, seconds, interrupted)
+
+
+@contextmanager
+def ui_lang_env() -> Iterator[None]:
+    """VOSTOK_UI_LANG = язык меню на время этапа.
+
+    Команды установщика и обёртки тем читают язык из окружения (сами они по-русски): тема KlipperScreen
+    пишет в language язык меню, каким бы способом он ни был выбран - флажок, переменная, сохранённый
+    или экран выбора. Восстанавливает прежнее значение переменной, даже если этап упал."""
+    saved = os.environ.get("VOSTOK_UI_LANG")
+    os.environ["VOSTOK_UI_LANG"] = i18n.lang()
+    try:
+        yield
+    finally:
+        if saved is None:
+            os.environ.pop("VOSTOK_UI_LANG", None)
+        else:
+            os.environ["VOSTOK_UI_LANG"] = saved
 
 
 @contextmanager

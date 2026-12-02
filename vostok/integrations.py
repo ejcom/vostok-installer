@@ -30,6 +30,7 @@ THEME_MARK = "VOSTOK-THEME"          # маркер в первой строке
 THEME_NAME = "K3D VOSTOK"
 MOON_TRIES = 3         # попыток запроса к Moonraker в скрипте темы
 MOON_PAUSE = 2         # секунд между попытками: после рестарта Moonraker слушает порт не сразу
+UI_LANGS = ("ru", "en")   # языки установщика (menu/i18n.LANGS): один из них тема KlipperScreen пишет в language
 
 USAGE_BUTTON = """\
 Использование: install_fluidd_button.sh [опции]
@@ -72,6 +73,7 @@ USAGE_KS = """\
 
   --ks-dir DIR        каталог KlipperScreen (по умолчанию ~/KlipperScreen)
   --printer-data DIR  каталог printer_data (по умолчанию ~/printer_data)
+  --lang ru|en        язык KlipperScreen (по умолчанию VOSTOK_UI_LANG из окружения, иначе ru)
   --no-activate       только установить тему и шрифт, в KlipperScreen.conf не писать
   --force             перезаписать чужой каталог styles/vostok и сменить уже выбранную другую тему
   --uninstall         удалить тему и шрифт, вернуть тему material-dark
@@ -80,7 +82,7 @@ USAGE_KS = """\
   -V, --version       показать версию установщика
   -h, --help          эта справка
 
-Переменные окружения: PRINTER_DATA, KS_DIR, FONT_DIR.
+Переменные окружения: PRINTER_DATA, KS_DIR, FONT_DIR, VOSTOK_UI_LANG.
 """
 
 
@@ -798,11 +800,10 @@ def main_theme(argv: List[str]) -> int:
 KS_SAVED_MARK = "#~# --- Do not edit below this line. This section is auto generated --- #~#"
 
 
-def edit_ks_conf(path, mode: str, theme: str, base: str) -> Tuple[str, str]:
-    """Правка KlipperScreen.conf: mode set|reset. Значение theme сначала ищется в машинном блоке (#~#),
-    он перекрывает пользовательскую часть; иначе правится/добавляется [main] в пользовательской части.
-    Возвращает (текущая_тема, «обновлён»|«без изменений»). Резервная копия + атомарная запись."""
-    path = str(path)
+def _ks_split(path) -> Tuple[List[str], List[str]]:
+    """Строки KlipperScreen.conf: (пользовательская часть, машинный блок #~# - от KS_SAVED_MARK до конца).
+    То же деление, что separate_saved_config() у KlipperScreen: машинный блок читается после пользовательского
+    и перекрывает его."""
     lines = []  # type: List[str]
     if os.path.exists(path):
         with open(path, encoding="utf-8") as f:
@@ -813,31 +814,42 @@ def edit_ks_conf(path, mode: str, theme: str, base: str) -> Tuple[str, str]:
         cut = lines.index(KS_SAVED_MARK)
     except ValueError:
         cut = len(lines)
-    user, saved = lines[:cut], lines[cut:]
+    return lines[:cut], lines[cut:]
+
+
+def _ks_find(block: List[str], prefix: str, key: str) -> Optional[int]:
+    """Номер строки «key = …» в секции [main] блока (prefix - «#~# » у машинного блока) или None."""
+    sec = None
+    for i, ln in enumerate(block):
+        s = ln[len(prefix):].strip() if prefix and ln.startswith(prefix) else ln.strip()
+        m = re.match(r"^\[(.+)\]$", s)
+        if m:
+            sec = m.group(1)
+            continue
+        if sec == "main" and re.match(r"^%s\s*[=:]" % re.escape(key), s):
+            return i
+    return None
+
+
+def _ks_value(ln: str, prefix: str) -> str:
+    return ln[len(prefix):].split("=", 1)[-1].strip() if "=" in ln else ""
+
+
+def edit_ks_conf(path, mode: str, theme: str, base: str) -> Tuple[str, str]:
+    """Правка KlipperScreen.conf: mode set|reset. Значение theme сначала ищется в машинном блоке (#~#),
+    он перекрывает пользовательскую часть; иначе правится/добавляется [main] в пользовательской части.
+    Возвращает (текущая_тема, «обновлён»|«без изменений»). Резервная копия + атомарная запись."""
+    path = str(path)
+    user, saved = _ks_split(path)
     want = theme if mode == "set" else base
 
-    def find(block: List[str], prefix: str) -> Optional[int]:
-        sec = None
-        for i, ln in enumerate(block):
-            s = ln[len(prefix):].strip() if prefix and ln.startswith(prefix) else ln.strip()
-            m = re.match(r"^\[(.+)\]$", s)
-            if m:
-                sec = m.group(1)
-                continue
-            if sec == "main" and re.match(r"^theme\s*[=:]", s):
-                return i
-        return None
-
-    def val(ln: str, prefix: str) -> str:
-        return ln[len(prefix):].split("=", 1)[-1].strip() if "=" in ln else ""
-
     cur = ""
-    si = find(saved, "#~# ")
-    ui_ = find(user, "")
+    si = _ks_find(saved, "#~# ", "theme")
+    ui_ = _ks_find(user, "", "theme")
     if si is not None:
-        cur = val(saved[si], "#~# ")
+        cur = _ks_value(saved[si], "#~# ")
     elif ui_ is not None:
-        cur = val(user[ui_], "")
+        cur = _ks_value(user[ui_], "")
     print_cur = cur or base
     if cur == want:
         return print_cur, "без изменений"
@@ -855,6 +867,44 @@ def edit_ks_conf(path, mode: str, theme: str, base: str) -> Tuple[str, str]:
             user.insert(mi + 1, "theme = " + want)
     cfgfile.atomic_write(path, "\n".join(user + saved) + "\n", backup=True)
     return print_cur, "обновлён"
+
+
+def edit_ks_settings(path, settings: Dict[str, str]) -> List[Tuple[str, str, str]]:
+    """Записать в [main] KlipperScreen.conf настройки темы, кроме theme (язык, шрифт, гашение экрана).
+
+    Правило то же, что у edit_ks_conf: машинный блок #~# перекрывает пользовательскую часть, поэтому
+    правятся обе записи, где они есть; записи нет нигде - ключ дописывается в [main] пользовательской
+    части. Возвращает список изменённых (ключ, было, стало); «было» пусто, если ключ не был задан
+    (действует умолчание KlipperScreen). Резервная копия и запись - одна на все ключи."""
+    path = str(path)
+    user, saved = _ks_split(path)
+    changed = []  # type: List[Tuple[str, str, str]]
+    for key, want in settings.items():
+        si = _ks_find(saved, "#~# ", key)
+        ui_ = _ks_find(user, "", key)
+        cur = _ks_value(saved[si], "#~# ") if si is not None else \
+            (_ks_value(user[ui_], "") if ui_ is not None else "")
+        if cur == want:
+            continue
+        changed.append((key, cur, want))
+        if si is not None:
+            saved[si] = "#~# %s = %s" % (key, want)
+        if ui_ is not None:
+            user[ui_] = "%s = %s" % (key, want)
+        if si is None and ui_ is None:
+            mi = next((i for i, ln in enumerate(user) if ln.strip() == "[main]"), None)
+            if mi is None:
+                user = ["[main]", "%s = %s" % (key, want), ""] + user
+                continue
+            end = next((i for i in range(mi + 1, len(user)) if user[i].strip().startswith("[")), len(user))
+            last = mi
+            for i in range(mi + 1, end):
+                if user[i].strip():
+                    last = i
+            user.insert(last + 1, "%s = %s" % (key, want))
+    if changed:
+        cfgfile.atomic_write(path, "\n".join(user + saved) + "\n", backup=True)
+    return changed
 
 
 def current_ks_theme(path) -> str:
@@ -891,6 +941,7 @@ class KsThemeOptions:
     printer_data: str = ""
     ks_dir: str = ""
     font_dir: str = ""
+    lang: str = "ru"
     activate: bool = True
     force: bool = False
     uninstall: bool = False
@@ -904,6 +955,14 @@ class KlipperScreenTheme:
     THEME_ID = "vostok"
     BASE_THEME = "material-dark"
     FONT_GLOB = "Tektur*.ttf"
+    # настройки [main], которые тема ставит вместе с theme: экран не гаснет, шрифт small; язык - язык
+    # установщика (opts.lang). (ключ, значение, подпись в сообщении)
+    SETTINGS = (("screen_blanking", "off", "гашение экрана"),
+                ("screen_blanking_printing", "off", "гашение при печати"),
+                ("font_size", "small", "шрифт"))
+    # умолчания KlipperScreen - только для сообщения «было: …», когда ключ в конфиге не был задан
+    KS_DEFAULTS = {"language": "system_lang", "screen_blanking": "3600", "screen_blanking_printing": "3600",
+                   "font_size": "medium"}
 
     def __init__(self, opts: KsThemeOptions, install_dir: Path = INSTALL_DIR,
                  runner: Optional[Runner] = None, prog: Optional[str] = None) -> None:
@@ -969,8 +1028,8 @@ class KlipperScreenTheme:
         if not glob.glob(str(self.src / "fonts" / self.FONT_GLOB)):
             raise VostokError("нет шрифта Tektur в %s/fonts" % self.src)
         if not (self.styles_dir / self.BASE_THEME / "images").is_dir():
-            raise VostokError("нет %s: KlipperScreen не установлен (ставит мастер установки — этап «Пакеты и "
-                              "KIAUH/Klipper/Moonraker/Fluidd»; --ks-dir — другой каталог)"
+            raise VostokError("нет %s: KlipperScreen не установлен (с 1.13 его ставит install_vostok.sh — этап "
+                              "«KlipperScreen (сенсорный экран)» мастера меню; --ks-dir — другой каталог)"
                               % (self.styles_dir / self.BASE_THEME))
         if not shutil.which("fc-cache"):
             ui.warn("нет fc-cache (fontconfig): шрифт Tektur может не подхватиться")
@@ -1035,6 +1094,34 @@ class KlipperScreenTheme:
         else:
             old, result = edit_ks_conf(self.ks_conf, "set", self.THEME_ID, self.BASE_THEME)
             ui.ok("KlipperScreen.conf: %s (была тема: %s)" % (result, old))
+        self.step_settings()
+
+    @classmethod
+    def _label(cls, key: str) -> str:
+        return "язык" if key == "language" else next(label for k, _, label in cls.SETTINGS if k == key)
+
+    def step_settings(self) -> None:
+        """Настройки [main], с которыми ставится тема: экран не гаснет, шрифт small, язык - язык установщика.
+        Язык и шрифт KlipperScreen читает при старте: применятся после перезапуска (install.stage_theme
+        перезапускает службу сам, отдельно запущенному скрипту нужен systemctl restart KlipperScreen)."""
+        o = self.o
+        ui.step("Настройки KlipperScreen")
+        want = {"language": o.lang}                      # порядок ключей - порядок в сообщении
+        for key, value, _ in self.SETTINGS:
+            want[key] = value
+        if not os.path.isdir(os.path.join(o.ks_dir, "ks_includes", "locales", o.lang)):
+            ui.warn("в KlipperScreen нет перевода для языка %s: language не меняется" % o.lang)
+            del want["language"]
+        if o.dry_run:
+            ui.info("[dry-run] %s в %s" % (", ".join("%s = %s" % kv for kv in want.items()), self.ks_conf))
+            return
+        changed = edit_ks_settings(self.ks_conf, want)
+        if not changed:
+            ui.ok("уже заданы: %s" % ", ".join("%s %s" % (self._label(k), v) for k, v in want.items()))
+            return
+        ui.ok("KlipperScreen.conf обновлён:")
+        for key, old, new in changed:
+            ui.info("  %s: %s -> %s" % (self._label(key), old or self.KS_DEFAULTS[key], new))
 
     def install(self) -> int:
         self.checks()
@@ -1043,8 +1130,9 @@ class KlipperScreenTheme:
         if self.o.activate:
             self.step_activate()
         ui.step("Готово")
-        ui.info("Перезапустите KlipperScreen: sudo systemctl restart KlipperScreen")
-        ui.info('(или выберите тему "%s" в Настройки -> Тема — применяется сразу).' % self.THEME_ID)
+        ui.info("Перезапустите KlipperScreen: sudo systemctl restart KlipperScreen — язык и шрифт читаются при старте.")
+        ui.info('(или выберите тему "%s" в Настройки -> Тема: она применяется сразу, язык и шрифт — после перезапуска).'
+                % self.THEME_ID)
         ui.info("Удалить: %s --uninstall" % self.prog)
         return 0
 
@@ -1063,17 +1151,22 @@ def _rm_tree(path: Path) -> None:
 
 def main_ks_theme(argv: List[str]) -> int:
     """Точка входа install_klipperscreen_theme.sh."""
-    res, rc = _parse(argv, {"--ks-dir": "ks_dir", "--printer-data": "printer_data"},
+    res, rc = _parse(argv, {"--ks-dir": "ks_dir", "--printer-data": "printer_data", "--lang": "lang"},
                      {"--no-activate": "no_activate", "--force": "force", "--uninstall": "uninstall",
                       "--dry-run": "dry_run"},
                      USAGE_KS, INSTALL_DIR)
     if rc is not None:
         return rc
+    # язык KlipperScreen: --lang > VOSTOK_UI_LANG (его ставит меню на время этапа - язык меню) > ru (язык CLI)
+    lang = str(res["lang"]) if "lang" in res else _env("VOSTOK_UI_LANG", "ru")
+    if "lang" in res and lang not in UI_LANGS:
+        raise VostokError("--lang: ru или en")
     o = KsThemeOptions(
         printer_data=str(res["printer_data"]) if "printer_data" in res
         else _env("PRINTER_DATA", _home() + "/printer_data"),
         ks_dir=str(res["ks_dir"]) if "ks_dir" in res else _env("KS_DIR", _home() + "/KlipperScreen"),
         font_dir=_env("FONT_DIR", _home() + "/.local/share/fonts"),
+        lang=lang if lang in UI_LANGS else "ru",
         activate=not res.get("no_activate"), force=bool(res.get("force")),
         uninstall=bool(res.get("uninstall")), dry_run=bool(res.get("dry_run")), yes=bool(res.get("yes")))
     ui.set_options(yes=o.yes, dry_run=o.dry_run)

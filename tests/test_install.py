@@ -684,7 +684,10 @@ class TestStartButtonTheme(Base):
         for wrap in ("install_fluidd_theme.sh", "install_klipperscreen_theme.sh"):
             self.runner.on((str(d / wrap),), 0)                   # обе темы встали
         c = self.ctx()                                             # юнита нет: тему ставим, службу не трогаем
-        with mock.patch.object(install, "wait_moonraker", return_value=True):
+        # путь юнита подменяем и здесь: иначе тест смотрит на настоящий /etc/systemd/system (на машине, где
+        # KlipperScreen установлен, - падал)
+        with mock.patch.object(install, "wait_moonraker", return_value=True), \
+                mock.patch.object(install, "KS_SERVICE_FILE", str(unit)):
             install.stage_theme(c)
         self.assertEqual(self.runner.kwargs[-1], {"env": {"KS_DIR": ks}})
         self.assertEqual((self.runner.systemctl_calls, c.finish_rc), ([], 0))
@@ -1008,6 +1011,14 @@ class TestRunPipeline(Base):
         self.assertNotIn("stage_config", order)
         self.assertIn("stage_flash", order)
         self.assertIn("stage_klipperscreen", order)
+        # готовый принтер (мастер: только KlipperScreen и темы) - printer.cfg не трогали, «впишите [mcu]» ни при чём
+        before = len(self.out.getvalue())
+        rc, order, _ = self.run_pipeline(["-y", "--skip-software", "--skip-flash", "--skip-config", "--skip-button",
+                                          "--skip-theme"])
+        self.assertEqual(rc, 0)
+        text = self.out.getvalue()[before:]                         # вывод только этого запуска
+        self.assertIn("Прошивка пропущена (--skip-flash), конфигурация принтера не менялась (--skip-config)", text)
+        self.assertNotIn("впишите [mcu", text)
 
     def test_skip_klipperscreen_flag(self):
         """--skip-klipperscreen - единственный способ пропустить этап: настоящий stage_klipperscreen

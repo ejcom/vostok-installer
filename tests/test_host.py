@@ -1,5 +1,6 @@
 """Тесты vostok.host: окружение, проверки окружения, пакеты, KIAUH/форк Klipper, CAN-конфиг, ожидание Moonraker."""
 import os
+import shutil
 import subprocess
 import sys
 import unittest
@@ -391,7 +392,32 @@ class TestKlipperScreenStage(Sandbox):
         self.assertTrue(sw.ks_pending)                               # тема KlipperScreen ставится следом
         for s in ("== KlipperScreen (сенсорный экран) ==", "Штатный скрипт KlipperScreen", "Virtual environment created"):
             self.assertIn(s, self.out.getvalue())
+        # строка успеха - как у остальных этапов (живой прогон 2026-12-02: после «Starting service...» сразу
+        # следующий раздел; «OK: » добавляется в журнале); подсказки про экран нет - вывод перенаправлен,
+        # это не локальная консоль
+        self.assertIn("KlipperScreen установлен: служба KlipperScreen.service", self.out.getvalue())
+        self.assertNotIn("занял локальный экран", self.out.getvalue())
         self.assertEqual(self.err.getvalue(), "")
+
+    def test_console_hint(self):
+        """С локальной консоли KlipperScreen после установки занимает экран (X-сервер садится на свободную tty
+        и делает её активной - на стенде tty2): подсказываем, как вернуться к установщику. По SSH подсказки нет."""
+        def clone_creates_repo(argv):
+            if tuple(argv[:2]) == ("git", "clone"):
+                self.repo(with_script=True)
+                return True
+            return False
+        self.runner.on(clone_creates_repo, 0, "Starting service...\n")
+        self.unit.touch()
+        hint = "вернитесь в консоль установщика (Ctrl+Alt+F1 … F6)"
+        for console, shown in ((False, False), (True, True)):
+            shutil.rmtree(str(self.ks), ignore_errors=True)           # каждая итерация - «до установки»
+            self.out.seek(0)
+            self.out.truncate(0)
+            with mock.patch.object(host.ui, "local_console", return_value=console):
+                self.assertTrue(self.sw().stage_klipperscreen())
+            self.assertEqual(hint in self.out.getvalue(), shown)
+            self.assertIn("KlipperScreen установлен: служба KlipperScreen.service", self.out.getvalue())
 
     def test_already_installed(self):
         """Стоит (служба или только окружение - «как приложение») - не трогаем, тема ставится на имеющийся."""
@@ -450,6 +476,7 @@ class TestKlipperScreenStage(Sandbox):
         t = self.out.getvalue()
         self.assertIn("[dry-run] git clone %s %s" % (self.env.klipperscreen_repo_url, self.ks), t)
         self.assertIn("[dry-run] bash %s" % self.script, t)
+        self.assertNotIn("KlipperScreen установлен:", t)              # строка успеха - только после настоящего скрипта
         self.assertEqual((r.calls, sw.ks_pending), ([], True))
         self.assertEqual(self.err.getvalue(), "")
 

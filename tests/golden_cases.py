@@ -591,6 +591,8 @@ def _(ctx):
     ctx.slow = True
     ks = ctx.p("home", "KlipperScreen")
     os.makedirs(ks + "/styles/material-dark/images", exist_ok=True)
+    os.makedirs(ks + "/ks_includes/locales/ru", exist_ok=True)     # языки установщика в KlipperScreen есть
+    os.makedirs(ks + "/ks_includes/locales/en", exist_ok=True)
     ctx.write("home/KlipperScreen/styles/material-dark/images/icon.svg", "<svg/>\n")
     ctx.write("pd/config/KlipperScreen.conf", "[main]\ntheme: material-dark\n")
     env = {"KS_DIR": ks, "FONT_DIR": ctx.p("home", ".fonts")}
@@ -598,6 +600,8 @@ def _(ctx):
     ctx.run("install_klipperscreen_theme.sh", ["-y", "--no-activate"], env=env)
     ctx.dump_tree("pd", full_globs=("KlipperScreen.conf",))
     ctx.run("install_klipperscreen_theme.sh", ["-y"], env=env)
+    ctx.dump_tree("pd", full_globs=("KlipperScreen.conf",))
+    ctx.run("install_klipperscreen_theme.sh", ["-y", "--lang", "en"], env=env)
     ctx.dump_tree("pd", full_globs=("KlipperScreen.conf",))
     ctx.run("install_klipperscreen_theme.sh", ["-y", "--uninstall"], env=env)
     ctx.dump_tree("pd", full_globs=("KlipperScreen.conf",))

@@ -40,14 +40,25 @@ def _colors():
     return "", "", "", ""
 
 
+_ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)")
+
+
+def strip_ansi(text: str) -> str:
+    """Убрать ANSI-последовательности (цвета вывода команд в журнале и окнах меню не нужны)."""
+    return _ANSI_RE.sub("", text)
+
+
 def log(msg: str) -> None:
-    """Дописать строку ``YYYY-mm-dd HH:MM:SS msg`` в журнал (каталог создаётся; ошибки записи молча игнорируются)."""
+    """Дописать строку ``YYYY-mm-dd HH:MM:SS msg`` в журнал (каталог создаётся; ошибки записи молча игнорируются).
+
+    ANSI-последовательности убираются: сторонние скрипты (KlipperScreen-install.sh) красят вывод безусловно,
+    в файле журнала цвет всё равно не виден, а в issue и окне журнала остаются «[0;32m»."""
     if opts.log_file is None:
         return
     try:
         opts.log_file.parent.mkdir(parents=True, exist_ok=True)
         with open(opts.log_file, "a", encoding="utf-8") as f:
-            f.write("%s %s\n" % (time.strftime("%Y-%m-%d %H:%M:%S"), msg))
+            f.write("%s %s\n" % (time.strftime("%Y-%m-%d %H:%M:%S"), strip_ansi(msg)))
     except OSError:
         pass
 
@@ -108,6 +119,18 @@ def need_tty() -> None:
     """Требует читаемый /dev/tty, иначе VostokError «нужен терминал: …»."""
     if not have_tty():
         raise VostokError("нужен терминал: установка просит переключать платы и нажимать Enter")
+
+
+def local_console() -> bool:
+    """Установщик запущен с локальной виртуальной консоли (/dev/ttyN), а не по SSH: экран общий с KlipperScreen,
+    который после установки занимает его (X-сервер выбирает свободную консоль и делает её активной)."""
+    for stream in (sys.stdin, sys.stdout, sys.stderr):
+        try:
+            if stream.isatty() and re.fullmatch(r"/dev/tty\d+", os.ttyname(stream.fileno())):
+                return True
+        except (OSError, ValueError, AttributeError):
+            continue                      # не tty, перенаправлен (Tee/StringIO) или дескриптор закрыт
+    return False
 
 
 def _read_tty(prompt: str) -> str:

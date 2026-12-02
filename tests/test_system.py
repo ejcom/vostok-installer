@@ -107,6 +107,15 @@ class SystemTest(unittest.TestCase):
         with self.assertRaises(system.CommandError):
             self.out(r.run, ["sh", "-c", "echo x; exit 2"], tee=True)
 
+    def test_tee_log_without_ansi(self):
+        """Сторонние скрипты красят вывод безусловно (KlipperScreen-install.sh): на экране цвет остаётся,
+        в журнале - чистый текст (живой прогон 2026-12-02: «[0;32mInstalled X[0m» в vostok_install.log)."""
+        r = system.Runner(dry_run=False)
+        cp, out = self.out(r.run, ["sh", "-c", r"printf '\033[0;32mInstalled X\033[0m\n'"], tee=True, capture=True)
+        self.assertEqual(out, "\x1b[0;32mInstalled X\x1b[0m\n")
+        self.assertEqual(cp.stdout, "\x1b[0;32mInstalled X\x1b[0m\n")
+        self.assertEqual(self.log_lines()[-1], "Installed X")
+
     def test_with_timeout_helper(self):
         self.assertEqual(system.with_timeout(["dfu-util", "-l"], 30),
                          ["timeout", "-k", str(system.KILL_AFTER), "30", "dfu-util", "-l"])

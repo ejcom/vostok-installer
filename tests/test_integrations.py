@@ -340,6 +340,30 @@ class KsConfTest(Base):
         self.assertEqual(ig.current_ks_theme(p), "abc")
         self.assertEqual(ig.current_ks_theme(self.dir / "none.conf"), "")
 
+    def test_settings(self):
+        """edit_ks_settings - те же правила приоритета, что у theme: машинный блок перекрывает [main],
+        поэтому правятся обе записи; записи нет нигде - ключ дописывается в [main]."""
+        p = self.write("s.conf", "[main]\ntheme = vostok\n\n" + self.SAVED % "vostok")
+        want = {"language": "ru", "font_size": "small"}
+        self.assertEqual(ig.edit_ks_settings(p, want), [("language", "", "ru"), ("font_size", "", "small")])
+        self.assertEqual(p.read_text(encoding="utf-8"),
+                         "[main]\ntheme = vostok\nlanguage = ru\nfont_size = small\n\n" + self.SAVED % "vostok")
+        self.assertEqual(ig.edit_ks_settings(p, want), [])             # повтор: без изменений
+        self.assertEqual(len(self.baks("s.conf")), 1)                  # одна копия на все ключи
+        # в машинном блоке другое значение - действует оно; правятся обе записи
+        p = self.write("s.conf", "[main]\nlanguage = ru\nfont_size = small\n" + self.SAVED % "vostok"
+                       + "#~# language = en\n#~# font_size = medium\n")
+        self.assertEqual(ig.edit_ks_settings(p, want),
+                         [("language", "en", "ru"), ("font_size", "medium", "small")])
+        text = p.read_text(encoding="utf-8")
+        self.assertIn("[main]\nlanguage = ru\nfont_size = small\n", text)
+        self.assertIn("#~# theme = vostok\n#~# language = ru\n#~# font_size = small\n", text)
+        # в пользовательской части нет [main] - создаётся в начале файла, прочие секции на месте
+        p = self.write("n.conf", "[printer]\nmoonraker_host = 127.0.0.1\n")
+        self.assertEqual(ig.edit_ks_settings(p, {"language": "en"}), [("language", "", "en")])
+        self.assertEqual(p.read_text(encoding="utf-8"), "[main]\nlanguage = en\n\n[printer]\nmoonraker_host = 127.0.0.1\n")
+        self.assertEqual(len(self.baks("n.conf")), 1)
+
 
 class KsThemeTest(Base):
     def setUp(self):
@@ -416,15 +440,95 @@ class KsThemeTest(Base):
         self.assertFalse(self.fonts.exists())
         self.assertEqual(self.runner.calls, [])
         self.assertIn("[dry-run] theme = vostok в", out)
+        self.assertIn("[dry-run] screen_blanking = off, screen_blanking_printing = off, font_size = small в", out)
+        self.assertNotIn("language", out)                             # перевода ru в песочнице нет
         self.assertIn("Удалить: /x/install_klipperscreen_theme.sh --uninstall", out)
+
+    def test_settings_written(self):
+        """Тема ставится вместе с настройками: экран не гаснет, шрифт small, язык - язык установщика
+        (умолчание CLI - ru). Повторный запуск ничего не меняет."""
+        self.write("pd/config/KlipperScreen.conf", "[main]\ntheme = vostok\n")
+        self.write("ks/ks_includes/locales/ru/.keep", "")
+        with mock.patch("shutil.which", return_value=None):
+            self.call(self.theme().run)
+            rc, out, _ = self.call(self.theme().run)
+        self.assertEqual(rc, 0)
+        text = self.conf().read_text(encoding="utf-8")
+        for s in ("theme = vostok", "language = ru", "screen_blanking = off", "screen_blanking_printing = off",
+                  "font_size = small"):
+            self.assertIn(s, text)
+        self.assertNotIn("#~# language", text)                        # машинной записи не было - пишем в [main]
+        self.assertIn("уже заданы: язык ru, гашение экрана off, гашение при печати off, шрифт small", out)
+
+    def test_settings_report_old_values(self):
+        """В отчёте - что было: значение из конфига или умолчание KlipperScreen, если ключ не был задан.
+        По строке на настройку: одна длинная строка в окне итога меню ломалась на середине слов."""
+        self.write("pd/config/KlipperScreen.conf", "[main]\ntheme = material-dark\nfont_size = large\n")
+        self.write("ks/ks_includes/locales/ru/.keep", "")
+        with mock.patch("shutil.which", return_value=None):
+            rc, out, _ = self.call(self.theme().run)
+        self.assertIn("KlipperScreen.conf обновлён:\n  язык: system_lang -> ru\n"
+                      "  гашение экрана: 3600 -> off\n  гашение при печати: 3600 -> off\n  шрифт: large -> small\n", out)
+
+    def test_settings_not_written_without_activation(self):
+        """Чужая тема под -y и --no-activate: в KlipperScreen.conf не пишем ничего."""
+        self.write("pd/config/KlipperScreen.conf", "[main]\ntheme = other\n")
+        self.write("ks/ks_includes/locales/ru/.keep", "")
+        with mock.patch("shutil.which", return_value=None):
+            self.call(self.theme().run)
+            self.call(self.theme(activate=False).run)
+        self.assertEqual(self.conf().read_text(encoding="utf-8"), "[main]\ntheme = other\n")
+
+    def test_settings_survive_uninstall(self):
+        """--uninstall убирает тему; язык, шрифт и гашение экрана - настройки экрана, остаются."""
+        self.write("pd/config/KlipperScreen.conf", "[main]\ntheme = vostok\n")
+        self.write("ks/ks_includes/locales/ru/.keep", "")
+        with mock.patch("shutil.which", return_value="/usr/bin/fc-cache"):
+            self.call(self.theme().run)
+            self.call(self.theme(uninstall=True).run)
+        text = self.conf().read_text(encoding="utf-8")
+        self.assertIn("theme = material-dark", text)
+        self.assertIn("language = ru", text)
+        self.assertIn("font_size = small", text)
+
+    def test_lang_missing_in_ks(self):
+        """Перевода нет в этом KlipperScreen - language не трогаем, остальное ставим."""
+        self.write("pd/config/KlipperScreen.conf", "[main]\ntheme = vostok\n")
+        with mock.patch("shutil.which", return_value=None):
+            rc, out, err = self.call(self.theme().run)
+        self.assertEqual(rc, 0)
+        text = self.conf().read_text(encoding="utf-8")
+        self.assertNotIn("language", text)
+        self.assertIn("font_size = small", text)
+        self.assertIn("нет перевода для языка ru", err)
+
+    def test_lang_sources(self):
+        """Язык KlipperScreen: --lang > VOSTOK_UI_LANG (его ставит меню на время этапа) > ru (язык CLI)."""
+        seen = []
+
+        def fake_run(theme):
+            seen.append(theme.o.lang)
+            return 0
+        with mock.patch.object(ig.KlipperScreenTheme, "run", fake_run), mock.patch.dict(os.environ):
+            os.environ.pop("VOSTOK_UI_LANG", None)
+            self.assertEqual(ig.main_ks_theme(["-y"]), 0)
+            os.environ["VOSTOK_UI_LANG"] = "en"
+            self.assertEqual(ig.main_ks_theme(["-y"]), 0)
+            self.assertEqual(ig.main_ks_theme(["--lang", "ru"]), 0)
+            os.environ["VOSTOK_UI_LANG"] = "de"                      # не язык установщика: умолчание
+            self.assertEqual(ig.main_ks_theme(["-y"]), 0)
+            with self.assertRaises(VostokError) as e:
+                ig.main_ks_theme(["--lang", "de"])
+        self.assertEqual(seen, ["ru", "en", "ru", "ru"])
+        self.assertIn("--lang: ru или en", str(e.exception))
 
     def test_missing_base_theme(self):
         o = ig.KsThemeOptions(printer_data=str(self.pd), ks_dir=str(self.dir / "nope"), font_dir=str(self.fonts))
         with self.assertRaises(VostokError) as e:
             self.call(ig.KlipperScreenTheme(o, runner=self.runner).run)
-        # KlipperScreen с 1.13 ставит сам установщик - в ошибке подсказка, где
-        self.assertIn("KlipperScreen не установлен (ставит мастер установки — этап «Пакеты и KIAUH/Klipper/Moonraker/Fluidd»",
-                      str(e.exception))
+        # KlipperScreen с 1.13 ставит сам установщик - в ошибке подсказка, где (отдельный этап мастера)
+        self.assertIn("KlipperScreen не установлен (с 1.13 его ставит install_vostok.sh — этап "
+                      "«KlipperScreen (сенсорный экран)» мастера меню", str(e.exception))
 
 
 class ButtonTest(Base):

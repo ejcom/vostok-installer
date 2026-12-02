@@ -11,7 +11,6 @@ import contextlib
 import fcntl
 import io
 import os
-import re
 import shutil
 import struct
 import termios
@@ -19,19 +18,14 @@ import unicodedata
 from typing import Iterator, List, Optional, Tuple
 
 from .. import VostokError, ui
+from ..ui import strip_ansi  # noqa: F401  (живёт в ui: журнал тоже чистится от ANSI; здесь её ищут actions и тесты)
 from . import i18n
 
-_ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)")
 # Escape-последовательности перевода экрана (как smcup/rmcup в terminfo)
 RMCUP = "\x1b[?1049l"
 CLEAR = "\x1b[2J"
 HOME = "\x1b[H"
 SHOW_CURSOR = "\x1b[?25h"
-
-
-def strip_ansi(text: str) -> str:
-    """Убрать ANSI-последовательности (цвета ui попадают в буфер этапа, в окне они не нужны)."""
-    return _ANSI_RE.sub("", text)
 
 
 def char_width(ch: str) -> int:
