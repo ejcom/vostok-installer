@@ -71,9 +71,11 @@ passes `-y`: after a flashing failure the installer shows the retry menu instead
 skipping the board.
 
 The “KlipperScreen (touchscreen)” checkbox is a separate stage: it installs KlipperScreen with its
-stock script (X11, a standalone service, a few minutes); its theme is the “Themes” stage. To add
-KlipperScreen to a finished printer, tick just these two and untick the rest. Untick it on a printer
-without a touchscreen.
+stock script (X11, a standalone service, a few minutes); its theme is the “Themes” stage, and after
+the installation KlipperScreen speaks the menu language. To add KlipperScreen to a finished printer,
+tick just these two and untick the rest. Untick it on a printer without a touchscreen. If the menu is
+run not over SSH but from a keyboard and monitor, KlipperScreen takes over the screen right after its
+installation: switch back to the menu console (Ctrl+Alt+F1 … F6) — the installation goes on.
 
 ![Wizard: main board choice](img/menu/en/wizard-main.png)
 
