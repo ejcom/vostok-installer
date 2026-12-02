@@ -13,9 +13,23 @@ from pathlib import Path
 from typing import Dict, List, Optional
 
 from . import VostokError, ui
-from .system import Runner
+from .system import KILL_AFTER, Runner, TIMEOUT_RC, with_timeout
 
-_CONFIG_MCU_RE = re.compile(r'^CONFIG_MCU="(.*)"$')
+DFU_TIMEOUT = 120         # секунд на один запуск dfu-util (katapult ~4.5 КБ, Klipper ~36 КБ)
+FLASHTOOL_TIMEOUT = 300   # секунд на одну прошивку через flashtool.py (katapult, USB и CAN)
+
+
+def config_value(cfg_path, key: str) -> str:
+    """Значение опции из файла .config сборки: KEY="..." или KEY=... (пустая строка, если нет файла/строки)."""
+    try:
+        with open(cfg_path, encoding="utf-8", errors="replace") as f:
+            for line in f.read().split("\n"):
+                m = re.match(r'^%s="?(.*?)"?$' % re.escape(key), line)
+                if m:
+                    return m.group(1)
+    except OSError:
+        pass
+    return ""
 
 
 def host_version(klipper_dir, runner: Optional[Runner] = None) -> str:
@@ -48,15 +62,7 @@ def norm_version(v: str) -> str:
 
 def config_mcu(cfg_path) -> str:
     """Значение CONFIG_MCU из файла .config сборки (пустая строка, если нет файла/строки)."""
-    try:
-        with open(cfg_path, encoding="utf-8", errors="replace") as f:
-            for line in f.read().split("\n"):
-                m = _CONFIG_MCU_RE.match(line)
-                if m:
-                    return m.group(1)
-    except OSError:
-        pass
-    return ""
+    return config_value(cfg_path, "CONFIG_MCU")
 
 
 def cpu_count() -> int:
@@ -135,10 +141,15 @@ def build_firmware(cfg, chip: str, *, klipper_dir, build_dir, firmware_dir, buil
 # ------------------------------------------------------------------ flashtool.py
 
 def flashtool(katapult_dir, args: List[str], runner: Optional[Runner] = None) -> bool:
-    """``python3 <katapult>/scripts/flashtool.py <args>``; вывод идёт на экран. True - код 0."""
+    """``timeout … python3 <katapult>/scripts/flashtool.py <args>``; вывод идёт на экран.
+    True - код 0; превышено время ожидания - False и предупреждение."""
     runner = runner or Runner()
-    cp = runner.run(["python3", str(Path(katapult_dir) / "scripts" / "flashtool.py")] + list(args),
-                    check=False)
+    cp = runner.run(with_timeout(["python3", str(Path(katapult_dir) / "scripts" / "flashtool.py")] + list(args),
+                                 FLASHTOOL_TIMEOUT),
+                    check=False, tee=True, timeout=FLASHTOOL_TIMEOUT + KILL_AFTER + 10)
+    if cp.returncode == TIMEOUT_RC:
+        ui.warn("flashtool не завершился за %d с и остановлен (проверьте плату и кабель)" % FLASHTOOL_TIMEOUT)
+        return False
     return cp.returncode == 0
 
 
@@ -204,9 +215,16 @@ def build_katapult(cfg, *, katapult_dir, build_dir, runner: Optional[Runner] = N
     return str(binpath)
 
 
-def dfu_run(runner: Runner, argv: List[str], sudo: bool = False) -> bool:
-    """Запуск dfu-util (или make flash): вывод на экран и в журнал. Успехом считается запись данных
-    («Download done»), даже если dfu-util вернул ошибку get_status после 100%: плата к этому моменту уже перезагрузилась."""
-    cp = runner.run(argv, sudo=sudo, check=False, tee=True)
+def dfu_run(runner: Runner, argv: List[str], sudo: bool = False, timeout: Optional[int] = None) -> bool:
+    """Запуск dfu-util (или другой команды) под ``timeout -k``: вывод на экран и в журнал, верхняя
+    граница ожидания (истёк - код TIMEOUT_RC). Успехом считается запись данных («Download done»),
+    даже если dfu-util вернул ошибку get_status после 100%: плата к этому моменту уже перезагрузилась."""
+    seconds = DFU_TIMEOUT if timeout is None else timeout
+    cp = runner.run(with_timeout(argv, seconds), sudo=sudo, check=False, tee=True,
+                    timeout=seconds + KILL_AFTER + 10)
+    if cp.returncode == TIMEOUT_RC:
+        ui.warn("dfu-util не завершился за %d с и остановлен (зависание USB-порта?). Переткните кабель "
+                "в другой порт или хаб, переведите плату в DFU заново и повторите" % seconds)
+        return False
     out = cp.stdout or ""
     return "Download done" in out or "File downloaded successfully" in out

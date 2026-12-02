@@ -52,14 +52,14 @@ class TestParseArgs(Base):
                        "--drivers", "all=2209", "--reference", "none", "--modules", "all", "--only-detect", "--dry-run",
                        "--skip-software", "--skip-flash", "--skip-config", "--skip-button", "--skip-theme",
                        "--skip-board", "alps0", "--skip-board", "heads", "--reflash", "--main-flash", "katapult",
-                       "--heads-flash", "can", "--check-can", "--upgrade", "-y")
+                       "--heads-flash", "can", "--alps-flash", "katapult", "--check-can", "--upgrade", "-y")
         c = o.conf
         self.assertEqual((c.main, c.heads, c.alps, c.electronics, c.config_source, c.drivers, c.reference, c.modules, c.only_detect),
                          ("h723", "v2", "2", "e.cfg", "user", "all=2209", "none", "all", True))
         self.assertEqual((o.only_detect, o.dry_run, o.skip_software, o.skip_flash, o.skip_config, o.skip_button, o.skip_theme),
                          (True,) * 7)
-        self.assertEqual((o.skip_boards, o.reflash, o.main_flash, o.heads_flash, o.check_can, o.upgrade, o.yes),
-                         (["alps0", "heads"], True, "katapult", "can", True, True, True))
+        self.assertEqual((o.skip_boards, o.reflash, o.main_flash, o.heads_flash, o.alps_flash, o.check_can, o.upgrade, o.yes),
+                         (["alps0", "heads"], True, "katapult", "can", "katapult", True, True, True))
         self.assertTrue(ui.opts.yes and ui.opts.dry_run)
 
     def test_h36_is_alias_of_heads(self):
@@ -67,7 +67,8 @@ class TestParseArgs(Base):
 
     def test_defaults(self):
         o = self.parse()
-        self.assertEqual((o.skip_boards, o.dry_run, o.yes, o.main_flash, o.heads_flash, o.conf.main), ([], False, False, "", "", ""))
+        self.assertEqual((o.skip_boards, o.dry_run, o.yes, o.main_flash, o.heads_flash, o.alps_flash, o.conf.main),
+                         ([], False, False, "", "", "", ""))
 
     def test_errors(self):
         cases = [(["--main"], "--main требует аргумент"), (["--h36"], "--h36 требует аргумент"),
@@ -75,6 +76,7 @@ class TestParseArgs(Base):
                  (["--heads", "x"], "--heads: none, v1.3, v2, ebb36-gen2, ebb36-v1.0, ebb42, ebb42-gen2, sht36-v2"),
                  (["--config-source", "x"], "--config-source: standard, user, generate или skip"),
                  (["--main-flash", "x"], "--main-flash: dfu или katapult"), (["--heads-flash", "x"], "--heads-flash: dfu или can"),
+                 (["--alps-flash", "x"], "--alps-flash: dfu или katapult"), (["--alps-flash"], "--alps-flash требует аргумент"),
                  (["--alps", "3"], "--alps: 0, 1 или 2"), (["--skip-board", "x"], "--skip-board: alps, alps0, alps1, main или heads"),
                  (["--bogus"], "неизвестная опция: --bogus")]
         for args, msg in cases:
@@ -145,9 +147,42 @@ class TestChooseHeadsFlash(Base):
             self.assertIn("canbus_uuid будет вычислен по UID чипа", self.out.getvalue())
 
 
+class TestChooseAlpsFlash(Base):
+    def test_variants(self):
+        for kw, expected in (({"alps": 0}, "dfu"), ({"alps": 2, "skip_flash": True}, "dfu"),
+                             ({"alps": 2, "only_detect": True}, "dfu"), ({"alps": 2, "dry_run": True}, "dfu"),
+                             ({"alps": 2, "alps_flash": "katapult"}, "katapult"),
+                             ({"alps": 2, "alps_flash": "dfu"}, "dfu")):
+            c = self.ctx(**kw)
+            install.choose_alps_flash(c)
+            self.assertEqual(c.res.alps_way, expected, kw)
+        ui.set_options(yes=True)
+        c = self.ctx(alps=2)
+        install.choose_alps_flash(c)
+        self.assertEqual(c.res.alps_way, "dfu")
+        ui.set_options(yes=False)
+        c = self.ctx(alps=2)
+        with mock.patch.object(ui, "have_tty", return_value=False):
+            install.choose_alps_flash(c)
+        self.assertEqual(c.res.alps_way, "dfu")
+
+    def test_asks(self):
+        c = self.ctx(alps=2)
+        with mock.patch.object(ui, "have_tty", return_value=True):
+            with mock.patch.object(ui, "ask_choice", side_effect=lambda q, d, opts: opts[1]) as ac:
+                install.choose_alps_flash(c)
+            self.assertEqual(c.res.alps_way, "katapult")
+            self.assertIn("Если katapult уже на плате (прошлая попытка), на запросе DFU ответьте s", self.out.getvalue())
+            self.assertEqual(ac.call_args[0][0], "Как прошивать ALPS?")
+            with mock.patch.object(ui, "ask_choice", side_effect=lambda q, d, opts: opts[0]):
+                install.choose_alps_flash(c)
+            self.assertEqual(c.res.alps_way, "dfu")
+
+
 class TestPlan(Base):
     def test_plan_texts(self):
         c = self.ctx(main="fly-c8", heads="ebb42", alps=1, way="can")
+        c.res.alps_way = "katapult"
         install.print_plan(c)
         t = self.text()
         self.assertIn("Главная плата: Mellow FLY-C8, режим: мост USB-CAN (по гайду)", t)
@@ -162,6 +197,28 @@ class TestPlan(Base):
         self.out.truncate(0)
         install.print_plan(c)
         self.assertIn("canbus_uuid плат голов и моста вычисляются по UID чипов", self.out.getvalue())
+
+    def test_plan_alps_dfu_way_with_warning(self):
+        c = self.ctx(alps=2)
+        install.print_plan(c)
+        t = self.text()
+        self.assertIn("  1. ALPS левый (T0): katapult и Klipper за один сеанс DFU", t)
+        self.assertIn("  2. ALPS правый (T1): katapult и Klipper за один сеанс DFU", t)
+        self.assertIn("ВНИМАНИЕ: Прошивка ALPS за один сеанс DFU (новое с 1.11) на железе ещё не проверена", t)
+        c.res.alps_way = "katapult"
+        self.out.seek(0), self.out.truncate()
+        self.err.seek(0), self.err.truncate()
+        install.print_plan(c)
+        t = self.text()
+        self.assertIn("  1. ALPS левый (T0): katapult через DFU, затем Klipper", t)
+        self.assertNotIn("за один сеанс DFU (новое с 1.11)", t)
+        flashing.ALPS_DFU_VERIFIED = True
+        self.addCleanup(setattr, flashing, "ALPS_DFU_VERIFIED", False)
+        c.res.alps_way = "dfu"
+        self.out.seek(0), self.out.truncate()
+        self.err.seek(0), self.err.truncate()
+        install.print_plan(c)
+        self.assertNotIn("ещё не проверена", self.text())
 
 
 class TestSkipAlps(Base):
@@ -375,14 +432,23 @@ class TestStages(Base):
         c = self.ctx(alps=2)
         jobs = []
         with mock.patch.object(install, "alps_try_skip", side_effect=[True, False]), \
-                mock.patch.object(install, "make_alps_job", side_effect=lambda fl, i: jobs.append(i) or i), \
+                mock.patch.object(install, "make_alps_job", side_effect=lambda fl, i, start: jobs.append((i, start)) or i), \
                 mock.patch.object(install, "flash_with_retry") as fw:
             install.stage_flash_alps(c)
-        self.assertEqual(jobs, [1])
+        self.assertEqual(jobs, [(1, "dfuall")])
         fw.assert_called_once()
         t = self.out.getvalue()
         self.assertIn("== ALPS левый (T0) ==", t)
+        self.assertIn("Способ: katapult и Klipper за один сеанс DFU.", t)
         self.assertEqual(t.count("Датчик ALPS подключите USB-кабелем к хосту"), 1)
+        c.res.alps_way = "katapult"
+        jobs.clear()
+        with mock.patch.object(install, "alps_try_skip", side_effect=lambda ctx, i: False), \
+                mock.patch.object(install, "make_alps_job", side_effect=lambda fl, i, start: jobs.append(start) or i), \
+                mock.patch.object(install, "flash_with_retry"):
+            install.stage_flash_alps(c)
+        self.assertEqual(jobs, ["full", "full"])
+        self.assertIn("Способ: katapult через DFU, затем Klipper через katapult.", self.out.getvalue())
 
     def test_heads_katapult_and_dfu_stages(self):
         c = self.ctx(heads="v1.3", way="can")
@@ -718,7 +784,7 @@ class TestRunPipeline(Base):
     """Порядок этапов run() и режимы выхода; сами этапы подменены."""
 
     STAGES = ("stage_preflight", "stage_packages", "stage_can", "stage_flash", "stage_config", "stage_start_klipper",
-              "stage_button", "stage_theme", "print_summary", "choose_heads_flash", "print_plan")
+              "stage_button", "stage_theme", "print_summary", "choose_heads_flash", "choose_alps_flash", "print_plan")
 
     def run_pipeline(self, argv, answers=True, detect_heads="none"):
         o = install.parse_args(argv, self.env, REG)
@@ -740,14 +806,15 @@ class TestRunPipeline(Base):
 
     def test_full_run(self):
         rc, order, c = self.run_pipeline(["-y"])
-        self.assertEqual(order, ["stage_preflight", "stage_packages", "stage_software", "tools11", "choose_heads_flash", "print_plan", "hwreq",
+        self.assertEqual(order, ["stage_preflight", "stage_packages", "stage_software", "tools11", "choose_heads_flash",
+                                 "choose_alps_flash", "print_plan", "hwreq",
                                  "stage_can", "stage_flash", "stage_config", "stage_start_klipper", "stage_button", "stage_theme",
                                  "print_summary"])
         self.assertEqual(rc, 0)
 
     def test_only_detect_stops_after_plan(self):
         rc, order, _ = self.run_pipeline(["--only-detect"])
-        self.assertEqual(order, ["stage_preflight", "tools10", "choose_heads_flash", "print_plan", "hwreq"])
+        self.assertEqual(order, ["stage_preflight", "tools10", "choose_heads_flash", "choose_alps_flash", "print_plan", "hwreq"])
         self.assertEqual(rc, 0)
 
     def test_declined_plan(self):
@@ -763,7 +830,8 @@ class TestRunPipeline(Base):
 
     def test_skip_flags(self):
         rc, order, _ = self.run_pipeline(["-y", "--skip-software", "--skip-flash", "--skip-button", "--skip-theme"])
-        self.assertEqual(order, ["stage_preflight", "tools00", "choose_heads_flash", "print_plan", "stage_start_klipper", "print_summary"])
+        self.assertEqual(order, ["stage_preflight", "tools00", "choose_heads_flash", "choose_alps_flash", "print_plan",
+                                 "stage_start_klipper", "print_summary"])
         self.assertIn("Прошивка пропущена (--skip-flash): serial/UUID для printer.cfg неизвестны, впишите [mcu ...] вручную",
                       self.out.getvalue())
         rc, order, _ = self.run_pipeline(["-y", "--skip-config"])

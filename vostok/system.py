@@ -13,6 +13,16 @@ from . import VostokError, ui
 
 Cmd = Union[str, Sequence[str]]
 
+TIMEOUT_RC = 124     # код возврата timeout(1) при истечении времени; наш признак «не дождались»
+KILL_AFTER = 15      # сколько секунд timeout ждёт после TERM перед SIGKILL (timeout -k)
+
+
+def with_timeout(argv: Sequence[str], seconds: float) -> List[str]:
+    """Обернуть команду в ``timeout -k KILL_AFTER N``: по истечении N секунд группа процессов
+    получает TERM, затем SIGKILL. Оборачивать внешние прошивщики (dfu-util, flashtool), чтобы
+    зависание платы/порта превращалось в код TIMEOUT_RC, а не в вечное ожидание."""
+    return ["timeout", "-k", str(KILL_AFTER), str(int(seconds))] + [str(a) for a in argv]
+
 
 class CommandError(VostokError):
     """Команда завершилась с ненулевым кодом (check=True)."""
@@ -50,7 +60,10 @@ class Runner:
         quiet - stderr в /dev/null (``2>/dev/null``), в журнал строка команды не пишется.
         stdout_file - stdout и stderr команды в файл (``>файл 2>&1``; append - дописывать); нет программы -
         код 127 и текст ошибки в файле. readonly - запрос состояния: команда выполняется и в dry-run, без
-        строки ``[dry-run]`` (для ``git rev-parse``, ``ip link show``, ``lsusb`` и т. п.)."""
+        строки ``[dry-run]`` (для ``git rev-parse``, ``ip link show``, ``lsusb`` и т. п.).
+        timeout - предел ожидания в секундах; истёк - код TIMEOUT_RC (124). Долгие команды (dfu-util,
+        flashtool) оборачивать в with_timeout() - он убивает группу процессов; timeout здесь лишь
+        гарантия возврата Runner'а."""
         argv: List[str] = shlex.split(cmd) if isinstance(cmd, str) else [str(a) for a in cmd]
         if sudo:
             argv = ["sudo"] + argv
@@ -73,14 +86,20 @@ class Runner:
                     try:
                         rc = subprocess.run(argv, env=penv, cwd=cwd, timeout=timeout, stdout=f,
                                             stderr=subprocess.STDOUT).returncode
+                    except subprocess.TimeoutExpired:
+                        rc = TIMEOUT_RC
                     except OSError as e:
                         f.write(("%s: %s\n" % (argv[0], e)).encode("utf-8"))
                         rc = 127
                 cp = subprocess.CompletedProcess(argv, rc, "", "")
             else:
-                cp = subprocess.run(argv, env=penv, cwd=cwd, timeout=timeout, universal_newlines=True,
-                                    stdout=subprocess.PIPE if capture else None,
-                                    stderr=subprocess.DEVNULL if quiet else None)
+                try:
+                    cp = subprocess.run(argv, env=penv, cwd=cwd, timeout=timeout, universal_newlines=True,
+                                        stdout=subprocess.PIPE if capture else None,
+                                        stderr=subprocess.DEVNULL if quiet else None)
+                except subprocess.TimeoutExpired:
+                    ui.log("превышено время ожидания (%s с): %s" % (timeout, text))
+                    cp = subprocess.CompletedProcess(argv, TIMEOUT_RC, "", "")
         except FileNotFoundError:
             cp = subprocess.CompletedProcess(argv, 127, "", "")
         if check and cp.returncode != 0:
@@ -89,26 +108,50 @@ class Runner:
 
     @staticmethod
     def _run_tee(argv, penv, cwd, timeout) -> "subprocess.CompletedProcess[str]":
+        """Вывод команды на экран и в журнал. Чтение - в отдельном потоке, ожидание - с пределом
+        timeout: сейчас цикл чтения кончается только по EOF, и потомок, чей внук держит stdout
+        (сирота после сбоя группы), вечно оставал бы возврат. Долгие команды оборачивать в
+        with_timeout() - он посылает TERM/SIGKILL всей группе; ``timeout`` здесь лишь backstop.
+        Исключение в главном потоке (например Ctrl+C): TERM потомку (sudo релеит его в группу,
+        python не может послать сигнал root-процессам напрямую) и проброс."""
         proc = subprocess.Popen(argv, env=penv, cwd=cwd, universal_newlines=True,
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-        timer = None
-        if timeout:
-            timer = threading.Timer(timeout, proc.kill)
-            timer.start()
         lines: List[str] = []
+
+        def pump() -> None:
+            try:
+                assert proc.stdout is not None
+                for line in proc.stdout:
+                    lines.append(line)
+                    sys.stdout.write(line)
+                    sys.stdout.flush()
+                    ui.log(line.rstrip("\n"))
+            except (OSError, ValueError):
+                pass                          # stdout закрыт в finally, пока поток дочитывает
+
+        reader = threading.Thread(target=pump, daemon=True)
+        reader.start()
         try:
-            assert proc.stdout is not None
-            for line in proc.stdout:
-                lines.append(line)
-                sys.stdout.write(line)
-                sys.stdout.flush()
-                ui.log(line.rstrip("\n"))
-            rc = proc.wait()
+            rc = proc.wait(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            ui.log("превышено время ожидания (%s с): %s" % (timeout, " ".join(argv)))
+            try:
+                proc.terminate()
+            except (OSError, PermissionError):
+                pass
+            rc = TIMEOUT_RC
+        except BaseException:
+            try:
+                proc.terminate()
+            except (OSError, PermissionError):
+                pass
+            raise
         finally:
-            if proc.stdout:
+            reader.join(2)
+            # close() берёт тот же lock, что и read() в pump: пока читатель висит в read
+            # (внук-сирота держит пайп), закрытие блокирует - тогда fd закроется при GC
+            if proc.stdout and not reader.is_alive():
                 proc.stdout.close()
-            if timer:
-                timer.cancel()
         return subprocess.CompletedProcess(argv, rc, "".join(lines), "")
 
     def sudo(self, cmd: Cmd, **kw) -> "subprocess.CompletedProcess[str]":

@@ -121,8 +121,9 @@ $ install_vostok.sh --only-detect
   ALPS: 2
 
 Шаги с железом:
-  1. ALPS левый (T0): katapult через DFU, затем Klipper
-  2. ALPS правый (T1): katapult через DFU, затем Klipper
+  1. ALPS левый (T0): katapult и Klipper за один сеанс DFU
+  2. ALPS правый (T1): katapult и Klipper за один сеанс DFU
+ВНИМАНИЕ: Прошивка ALPS за один сеанс DFU (новое с 1.11) на железе ещё не проверена: если не получится, в меню повтора выберите «katapult по DFU, затем Klipper через katapult» или запустите с --alps-flash katapult
   3. Octopus Pro v1.1 H723: katapult и Klipper по DFU (джампер BOOT0; можно выбрать katapult по DFU + Klipper через katapult), режим: USB
   4. Прошивки собираются из <INSTALL>/configs и <INSTALL>/configs/katapult
 @@@@ CASE install/dry_alps2_v2_can_flash
@@ -182,8 +183,9 @@ KIAUH: install fluidd --install-config
   ALPS: 2
 
 Шаги с железом:
-  1. ALPS левый (T0): katapult через DFU, затем Klipper
-  2. ALPS правый (T1): katapult через DFU, затем Klipper
+  1. ALPS левый (T0): katapult и Klipper за один сеанс DFU
+  2. ALPS правый (T1): katapult и Klipper за один сеанс DFU
+ВНИМАНИЕ: Прошивка ALPS за один сеанс DFU (новое с 1.11) на железе ещё не проверена: если не получится, в меню повтора выберите «katapult по DFU, затем Klipper через katapult» или запустите с --alps-flash katapult
   3. Fysetc H36 v2 (обе, по очереди): katapult через DFU по USB
   4. Octopus Pro v1.1 H723: katapult и Klipper по DFU (джампер BOOT0; можно выбрать katapult по DFU + Klipper через katapult), режим: USB-CAN мост
   5. Fysetc H36 v2 (обе, по очереди): Klipper по CAN. ВНИМАНИЕ: нужны источник 24 В и подключение плат голов и Octopus по CAN
@@ -205,26 +207,30 @@ iface can0 can static
 == ALPS левый (T0) ==
 Датчик ALPS подключите USB-кабелем к хосту (другие ALPS можно не отключать).
 Режим DFU: зажмите BOOT, нажмите и отпустите RESET, отпустите BOOT.
+Способ: katapult и Klipper за один сеанс DFU.
 
->>> ALPS левый (T0): переведите этот ALPS в режим DFU (BOOT + RESET, затем отпустить BOOT)
-[dry-run] ожидание Enter
+== katapult и Klipper по DFU за один сеанс -> ALPS левый (T0) ==
 [dry-run] сборка katapult (stm32f072xb)
-[dry-run] dfu-util -> <CASE>/build/katapult-stm32f072xb/out/katapult.bin
 
-== Klipper -> ALPS левый (T0) ==
-[dry-run] сборка stm32f072xb.config, flashtool.py -d <CASE>/byid/usb-katapult_stm32f072xb_DRYRUN-if00 -f <bin>
+>>> ALPS левый (T0): переведите плату в DFU (BOOT + RESET, затем отпустите BOOT) и нажмите Enter. В один сеанс запишутся katapult (0x08000000) и Klipper (по адресу 0x8002000).
+[dry-run] ожидание Enter
+[dry-run] dfu-util -a 0 -s 0x08000000 -D stm32f072xb/katapult.bin
+fatal: cannot change to '<CASE>/home/klipper': No such file or directory
+[dry-run] dfu-util -a 0 -s 0x8002000:leave -D stm32f072xb-.bin
 
 == ALPS правый (T1) ==
 Датчик ALPS подключите USB-кабелем к хосту (другие ALPS можно не отключать).
 Режим DFU: зажмите BOOT, нажмите и отпустите RESET, отпустите BOOT.
+Способ: katapult и Klipper за один сеанс DFU.
 
->>> ALPS правый (T1): переведите этот ALPS в режим DFU (BOOT + RESET, затем отпустить BOOT)
-[dry-run] ожидание Enter
+== katapult и Klipper по DFU за один сеанс -> ALPS правый (T1) ==
 [dry-run] сборка katapult (stm32f072xb)
-[dry-run] dfu-util -> <CASE>/build/katapult-stm32f072xb/out/katapult.bin
 
-== Klipper -> ALPS правый (T1) ==
-[dry-run] сборка stm32f072xb.config, flashtool.py -d <CASE>/byid/usb-katapult_stm32f072xb_DRYRUN-if00 -f <bin>
+>>> ALPS правый (T1): переведите плату в DFU (BOOT + RESET, затем отпустите BOOT) и нажмите Enter. В один сеанс запишутся katapult (0x08000000) и Klipper (по адресу 0x8002000).
+[dry-run] ожидание Enter
+[dry-run] dfu-util -a 0 -s 0x08000000 -D stm32f072xb/katapult.bin
+fatal: cannot change to '<CASE>/home/klipper': No such file or directory
+[dry-run] dfu-util -a 0 -s 0x8002000:leave -D stm32f072xb-.bin
 ВНИМАНИЕ: Вариант «Klipper по CAN»: на следующих этапах понадобятся источник 24 В и подключение плат голов и Octopus по CAN. Для прошивки на столе по USB используйте --heads-flash dfu.
 
 == Fysetc H36 v2: katapult, плата левая (T0CB) ==

@@ -91,6 +91,7 @@ def _(ctx):
     ctx.run("install_vostok.sh", ["--alps", "7", "--only-detect"])
     ctx.run("install_vostok.sh", ["--config-source", "bogus", "--only-detect"])
     ctx.run("install_vostok.sh", ["--main-flash", "bogus", "--only-detect"])
+    ctx.run("install_vostok.sh", ["--alps-flash", "bogus", "--only-detect"])
     ctx.run("install_vostok.sh", ["--skip-board", "bogus", "--only-detect"])
     ctx.run("configure_vostok.sh", ["--main", "bogus"])
     ctx.run("configure_vostok.sh", ["--heads", "bogus"])

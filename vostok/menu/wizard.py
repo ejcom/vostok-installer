@@ -60,7 +60,7 @@ class Wizard:
     # --- мастера
 
     def install(self) -> Optional[List[str]]:
-        """Мастер установки: 7 экранов, сводка, argv install.main."""
+        """Мастер установки: 7-8 экранов (способ ALPS - при датчиках), сводка, argv install.main."""
         args = InstallArgs()
         dflt = self._guess_main()
         ans = self.pick_main(default=dflt or ASK)
@@ -79,6 +79,14 @@ class Wizard:
             return None
         if ans != ASK:
             args.alps = ans
+        if args.alps in ("1", "2"):
+            ans = self._ask("wz.alps_flash",
+                            [("dfu", i18n.tr("wz.alps.dfu")), ("katapult", i18n.tr("wz.alps.kat"))],
+                            default="dfu", with_ask=True)
+            if ans is None:
+                return None
+            if ans != ASK:
+                args.alps_flash = ans
         if args.heads and args.heads != "none":
             ans = self._ask("wz.heads_flash",
                             [("dfu", i18n.tr("wz.heads.dfu")), ("can", i18n.tr("wz.heads.can"))],
@@ -127,6 +135,8 @@ class Wizard:
         lines = [self._pair(i18n.tr("wz.main_board"), args.main or i18n.tr("wz.ask")),
                  self._pair(i18n.tr("wz.heads"), args.heads or i18n.tr("wz.ask")),
                  self._pair(i18n.tr("wz.alps"), args.alps or i18n.tr("wz.ask"))]
+        if args.alps in ("1", "2"):
+            lines.append(self._pair(i18n.tr("wz.alps_flash"), args.alps_flash or i18n.tr("wz.ask")))
         if args.heads and args.heads != "none":
             lines.append(self._pair(i18n.tr("wz.heads_flash"), args.heads_flash or i18n.tr("wz.ask")))
             lines.append(self._pair(i18n.tr("wz.main_flash"), args.main_flash or i18n.tr("wz.ask")))
@@ -252,6 +262,13 @@ class Wizard:
             if a is None:
                 return None
             base.alps = a if a != ASK else ""
+        if ans in ("alps", "all") and base.alps not in ("", ASK, "0"):
+            af = self._ask("wz.alps_flash",
+                           [("dfu", i18n.tr("wz.alps.dfu")), ("katapult", i18n.tr("wz.alps.kat"))],
+                           default="dfu")
+            if af is None:
+                return None
+            base.alps_flash = af
         args = flash_only_args(ans, base)
         lines = [self._pair(i18n.tr("wz.flash.which"), i18n.tr("wz.flash." + ans)), "",
                  i18n.tr("wz.summary.stop"), i18n.tr("wz.summary.sudo"), "",

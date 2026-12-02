@@ -28,14 +28,15 @@ class WizardCase(Sandbox):
 
 class TestInstallWizard(WizardCase):
     def test_full_path(self):
-        # экраны: плата, головы, ALPS, источник, этапы, опции, сводка (show_text) + «Запустить?»
-        self.fb._answers = ["octopus-pro-h723", "none", "1", "generate", ["flash", "config"],
+        # экраны: плата, головы, ALPS, способ ALPS (при датчиках), источник, этапы, опции, сводка + «Запустить?»
+        self.fb._answers = ["octopus-pro-h723", "none", "1", "dfu", "generate", ["flash", "config"],
                             ["dry"], True]
         argv = self.wz.install()
         self.assertIsNotNone(argv)
         self.assertEqual(argv[argv.index("--main") + 1], "octopus-pro-h723")
         self.assertEqual(argv[argv.index("--heads") + 1], "none")
         self.assertEqual(argv[argv.index("--alps") + 1], "1")
+        self.assertEqual(argv[argv.index("--alps-flash") + 1], "dfu")
         self.assertEqual(argv[argv.index("--config-source") + 1], "generate")
         self.assertIn("--skip-software", argv)
         self.assertIn("--skip-button", argv)
@@ -43,6 +44,18 @@ class TestInstallWizard(WizardCase):
         self.assertNotIn("--skip-flash", argv)
         self.assertIn("--dry-run", argv)
         self.assertNotIn("-y", argv)                          # мастер никогда не передаёт -y
+
+    def test_alps_flash_katapult_and_ask_variants(self):
+        self.fb._answers = ["octopus-pro-h723", "none", "2", "katapult", "standard", ["flash"], [], True]
+        argv = self.wz.install()
+        self.assertIsNotNone(argv)
+        self.assertEqual(argv[argv.index("--alps-flash") + 1], "katapult")
+        self.fb._answers = ["octopus-pro-h723", "none", "1", "ask", "standard", ["flash"], [], True]
+        argv = self.wz.install()
+        self.assertIsNotNone(argv)
+        self.assertNotIn("--alps-flash", argv)                # «спросить по ходу» - флага нет
+        self.fb._answers = ["octopus-pro-h723", "none", "1", None]
+        self.assertIsNone(self.wz.install())                  # Esc на экране способа - отмена мастера
 
     def test_heads_with_flash_options(self):
         self.fb._answers = ["octopus-pro-h723", "v2", "0", "dfu", "katapult", "skip",
@@ -53,6 +66,7 @@ class TestInstallWizard(WizardCase):
         self.assertEqual(argv[argv.index("--heads-flash") + 1], "dfu")
         self.assertEqual(argv[argv.index("--main-flash") + 1], "katapult")
         self.assertEqual(argv[argv.index("--config-source") + 1], "skip")
+        self.assertNotIn("--alps-flash", argv)                # датчиков нет - экрана способа ALPS нет
         self.assertNotIn("--dry-run", argv)
 
     def test_cancel_at_first_screen(self):
@@ -69,6 +83,7 @@ class TestInstallWizard(WizardCase):
         self.assertIsNotNone(argv)
         self.assertNotIn("--main", argv)
         self.assertNotIn("--alps", argv)
+        self.assertNotIn("--alps-flash", argv)
 
 
 class TestOtherWizards(WizardCase):
@@ -161,10 +176,11 @@ class TestOtherWizards(WizardCase):
         from unittest import mock
         import vostok.menu.wizard as wizard_mod
         with mock.patch.object(wizard_mod.Wizard, "_guess_alps", return_value="2"):
-            self.fb._answers = ["alps", "2", True]
+            self.fb._answers = ["alps", "2", "katapult", True]
             argv = self.wz.flash_board()
         self.assertEqual(self.fb.calls[1][2]["default"], "2")
         self.assertIsNotNone(argv)
+        self.assertEqual(argv[argv.index("--alps-flash") + 1], "katapult")
 
 
 if __name__ == "__main__":

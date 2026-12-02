@@ -212,6 +212,8 @@ $ install_vostok.sh --help
   --heads-flash dfu|can способ прошивки плат голов: dfu - "на столе", katapult и Klipper сразу по DFU через USB,
                         24 В и CAN не нужны (по умолчанию, в том числе с -y); can - katapult по DFU, Klipper по CAN
                         (для собранного принтера, нужны 24 В и CAN-кабели). Иначе спросит
+  --alps-flash dfu|katapult  способ прошивки ALPS: katapult и Klipper сразу по DFU (по умолчанию, в том
+                        числе с -y) или katapult по DFU, затем Klipper через katapult. Иначе спросит
   --check-can           только прочитать canbus_uuid плат с шины CAN (нужны 24 В и CAN-кабели) и вписать
                         в devices.tsv и printer.cfg вместо вычисленных/ЗАПОЛНИТЕ; ничего не прошивает
   --upgrade             выполнить apt upgrade перед установкой
@@ -260,6 +262,8 @@ $ install_vostok.sh --no-such-option
   --heads-flash dfu|can способ прошивки плат голов: dfu - "на столе", katapult и Klipper сразу по DFU через USB,
                         24 В и CAN не нужны (по умолчанию, в том числе с -y); can - katapult по DFU, Klipper по CAN
                         (для собранного принтера, нужны 24 В и CAN-кабели). Иначе спросит
+  --alps-flash dfu|katapult  способ прошивки ALPS: katapult и Klipper сразу по DFU (по умолчанию, в том
+                        числе с -y) или katapult по DFU, затем Klipper через katapult. Иначе спросит
   --check-can           только прочитать canbus_uuid плат с шины CAN (нужны 24 В и CAN-кабели) и вписать
                         в devices.tsv и printer.cfg вместо вычисленных/ЗАПОЛНИТЕ; ничего не прошивает
   --upgrade             выполнить apt upgrade перед установкой

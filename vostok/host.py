@@ -52,6 +52,7 @@ class Options:
     reflash: bool = False
     main_flash: str = ""            # dfu|katapult
     heads_flash: str = ""           # dfu|can
+    alps_flash: str = ""            # dfu|katapult
     check_can: bool = False
     yes: bool = False
 
@@ -157,6 +158,7 @@ class Results:
     head_dfu_done: List[bool] = field(default_factory=lambda: [False, False])
     heads_skip: bool = False         # платы голов уже прошиты, этапы katapult/Klipper по CAN пропускаются
     heads_way: str = "dfu"           # dfu (на столе) | can (в собранном принтере)
+    alps_way: str = "dfu"            # dfu (katapult и Klipper за один сеанс DFU) | katapult
     prev_devices: List[Device] = field(default_factory=list)  # devices.tsv прошлого запуска (до перезаписи)
 
     def prev_keys(self, cfg_name: str) -> List[str]:

@@ -58,6 +58,8 @@ EXACT: Dict[str, str] = {
         "Assembled printer: katapult via DFU, Klipper over CAN (needs 24 V and CAN cables)",
     "katapult и Klipper сразу по DFU (рекомендуется)": "katapult and Klipper in one DFU session (recommended)",
     "katapult по DFU, затем Klipper через katapult": "katapult via DFU, then Klipper via katapult",
+    "Как прошивать ALPS?": "How should the ALPS sensors be flashed?",
+    "BOOT + RESET, затем отпустите BOOT": "BOOT + RESET, then release BOOT",
     # --- моторы для вопроса «Драйвер %s:» (configurator.MOTOR_QUESTIONS) и модули (CFG_MODULES)
     "экструдера T0 (левая голова)": "T0 extruder (left toolhead)",
     "экструдера T1 (правая голова)": "T1 extruder (right toolhead)",

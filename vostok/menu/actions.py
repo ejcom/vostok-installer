@@ -183,6 +183,7 @@ class InstallArgs:
     alps: str = ""
     heads_flash: str = ""       # dfu|can
     main_flash: str = ""        # dfu|katapult
+    alps_flash: str = ""        # dfu|katapult
     config_source: str = ""     # standard|user|generate|skip
     dry_run: bool = False
     reflash: bool = False
@@ -199,6 +200,8 @@ class InstallArgs:
             out += ["--heads", self.heads]
         if self.alps:
             out += ["--alps", self.alps]
+        if self.alps_flash:
+            out += ["--alps-flash", self.alps_flash]
         if self.heads_flash:
             out += ["--heads-flash", self.heads_flash]
         if self.main_flash:
@@ -236,6 +239,7 @@ def flash_only_args(which: str, base: InstallArgs) -> InstallArgs:
              "all": ["alps", "heads", "main"]}[which]
     real_heads = bool(base.heads) and base.heads != "none"
     return InstallArgs(main=base.main, heads=base.heads, alps=base.alps,
+                       alps_flash=base.alps_flash,
                        heads_flash=base.heads_flash or ("dfu" if which in ("heads", "all") and real_heads else ""),
                        main_flash=base.main_flash,
                        dry_run=base.dry_run, reflash=True, skip_boards=skips,

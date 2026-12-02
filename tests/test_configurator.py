@@ -18,9 +18,10 @@ HERE = Path(__file__).resolve().parent
 INSTALLER = HERE.parent
 sys.path.insert(0, str(INSTALLER))
 
-from vostok import VostokError, cfgfile, configurator as cf, ui    # noqa: E402
+from vostok import VostokError, cfgfile, configurator as cf, hardware, ui    # noqa: E402
 from vostok.boards import Registry                                  # noqa: E402
 from vostok.state import Device, DevicesFile                        # noqa: E402
+from vostok.system import with_timeout                              # noqa: E402
 
 FIXTURES = HERE / "fixtures"
 ROOT = FIXTURES / "repo_root"
@@ -161,9 +162,10 @@ class TestMainBoard(Base):
         self.assertEqual(sorted(self.detector().main_candidates()), sorted(REG.for_chip("stm32h723xx", "main")))
 
     def test_main_candidates_by_dfu_family(self):
-        r = FakeRunner({("lsusb", "-d", "0483:df11"): (0, "Bus 1\n"), ("sudo", "-n", "dfu-util", "-l"): (0, "0x5200")})
+        key = tuple(with_timeout(["sudo", "-n", "dfu-util", "-l"], hardware.DFU_PROBE_TIMEOUT))
+        r = FakeRunner({("lsusb", "-d", "0483:df11"): (0, "Bus 1\n"), key: (0, "0x5200")})
         self.assertEqual(self.detector(runner=r).main_candidates()[0], "octopus-pro-h723")
-        r = FakeRunner({("lsusb", "-d", "0483:df11"): (0, "Bus 1\nBus 2\n"), ("sudo", "-n", "dfu-util", "-l"): (0, "0x5200")})
+        r = FakeRunner({("lsusb", "-d", "0483:df11"): (0, "Bus 1\nBus 2\n"), key: (0, "0x5200")})
         self.assertEqual(self.detector(runner=r).main_candidates(), [])         # два устройства - не гадаем
         r = FakeRunner({("lsusb", "-d", "0483:df11"): (0, "Bus 1\n")})
         self.assertEqual(self.detector(runner=r).main_candidates(), [])         # семейство не определено

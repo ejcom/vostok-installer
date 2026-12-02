@@ -15,12 +15,13 @@ import sys
 from dataclasses import dataclass, field
 from typing import List, Optional, Sequence
 
-from . import VostokError, cfgfile, hardware, ui, update
+from . import VostokError, cfgfile, flashing, hardware, ui, update
 from . import configurator as cf
 from .boards import Registry, registry as default_registry
 from .configurator import TODO_MARK, Configurator, Hardware, HardwareDetector, installer_version
-from .flashing import (Flasher, flash_with_retry, main_dfu_mode_text, main_dfu_short, make_alps_job,
-                       make_head_dfu_job, make_head_katapult_job, make_head_klipper_job, make_main_job)
+from .flashing import (Flasher, WAY_DFU, WAY_KAT, flash_with_retry, main_dfu_mode_text,
+                       main_dfu_short, make_alps_job, make_head_dfu_job, make_head_katapult_job,
+                       make_head_klipper_job, make_main_job)
 from .host import EnvChecks, Env, Options, Results, Software, stage_can, stage_packages, stage_preflight, wait_moonraker
 from .state import DevicesFile
 from .system import Runner
@@ -61,6 +62,8 @@ USAGE = """\
   --heads-flash dfu|can способ прошивки плат голов: dfu - "на столе", katapult и Klipper сразу по DFU через USB,
                         24 В и CAN не нужны (по умолчанию, в том числе с -y); can - katapult по DFU, Klipper по CAN
                         (для собранного принтера, нужны 24 В и CAN-кабели). Иначе спросит
+  --alps-flash dfu|katapult  способ прошивки ALPS: katapult и Klipper сразу по DFU (по умолчанию, в том
+                        числе с -y) или katapult по DFU, затем Klipper через katapult. Иначе спросит
   --check-can           только прочитать canbus_uuid плат с шины CAN (нужны 24 В и CAN-кабели) и вписать
                         в devices.tsv и printer.cfg вместо вычисленных/ЗАПОЛНИТЕ; ничего не прошивает
   --upgrade             выполнить apt upgrade перед установкой
@@ -113,7 +116,7 @@ def parse_args(argv: Sequence[str], env: Env, reg: Registry) -> Optional[Options
     i = 0
     while i < len(args):
         a = args[i]
-        if a in _CONF_VALUE_OPTS or a in ("--skip-board", "--main-flash", "--heads-flash"):
+        if a in _CONF_VALUE_OPTS or a in ("--skip-board", "--main-flash", "--heads-flash", "--alps-flash"):
             if i + 1 >= len(args):
                 raise VostokError("%s требует аргумент" % a)
             v = args[i + 1]
@@ -123,6 +126,8 @@ def parse_args(argv: Sequence[str], env: Env, reg: Registry) -> Optional[Options
                 o.skip_boards.append(v)
             elif a == "--main-flash":
                 o.main_flash = v
+            elif a == "--alps-flash":
+                o.alps_flash = v
             else:
                 o.heads_flash = v
             i += 1
@@ -154,6 +159,8 @@ def parse_args(argv: Sequence[str], env: Env, reg: Registry) -> Optional[Options
         raise VostokError("--main-flash: dfu или katapult")
     if o.heads_flash not in ("", "dfu", "can"):
         raise VostokError("--heads-flash: dfu или can")
+    if o.alps_flash not in ("", "dfu", "katapult"):
+        raise VostokError("--alps-flash: dfu или katapult")
     if o.conf.alps not in ("", "0", "1", "2"):
         raise VostokError("--alps: 0, 1 или 2")
     for b in o.skip_boards:
@@ -227,6 +234,23 @@ def choose_heads_flash(ctx: InstallContext) -> None:
                 "электроники в принтер его нужно проверить (install_vostok.sh --check-can, нужны 24 В).")
 
 
+def choose_alps_flash(ctx: InstallContext) -> None:
+    """Способ прошивки ALPS: dfu - katapult и Klipper за один сеанс DFU (по умолчанию), katapult -
+    katapult по DFU (как make flash), затем Klipper через katapult."""
+    hw, o, res = ctx.hw, ctx.opts, ctx.res
+    if o.alps_flash in ("dfu", "katapult"):
+        res.alps_way = o.alps_flash
+        return
+    if hw.alps_count == 0 or o.skip_flash or ui.opts.yes or o.only_detect or o.dry_run or not ui.have_tty():
+        res.alps_way = "dfu"
+        return
+    ans = ui.ask_choice("Как прошивать ALPS?", WAY_DFU, [WAY_DFU, WAY_KAT])
+    res.alps_way = "dfu" if ans == WAY_DFU else "katapult"
+    if res.alps_way == "katapult":
+        ui.info("ALPS: katapult по DFU, затем Klipper через katapult. Если katapult уже на плате (прошлая попытка), "
+                "на запросе DFU ответьте s.")
+
+
 def print_plan(ctx: InstallContext) -> None:
     hw, env, res = ctx.hw, ctx.env, ctx.res
     bridge = hw.mode == "bridge"
@@ -245,8 +269,13 @@ def print_plan(ctx: InstallContext) -> None:
     ui.info("Шаги с железом:")
     n = 1
     for i in range(hw.alps_count):
-        ui.info("  %d. ALPS %s: katapult через DFU, затем Klipper" % (n, hw.alps_side(i)))
+        ui.info("  %d. ALPS %s: %s" % (n, hw.alps_side(i),
+                                       "katapult и Klipper за один сеанс DFU" if res.alps_way == "dfu"
+                                       else "katapult через DFU, затем Klipper"))
         n += 1
+    if hw.alps_count and res.alps_way == "dfu" and not flashing.ALPS_DFU_VERIFIED:
+        ui.warn("Прошивка ALPS за один сеанс DFU (новое с 1.11) на железе ещё не проверена: если не получится, "
+                "в меню повтора выберите «%s» или запустите с --alps-flash katapult" % WAY_KAT)
     if hw.heads != "none":
         if res.heads_way == "dfu":
             ui.info("  %d. %s (обе, по очереди): katapult и Klipper сразу по DFU через USB (на столе, 24 В и CAN не нужны)"
@@ -415,13 +444,19 @@ def main_try_skip(ctx: InstallContext) -> bool:
 
 def stage_flash_alps(ctx: InstallContext) -> None:
     hw, fl = ctx.hw, ctx.flasher
+    way = ctx.res.alps_way
     for i in range(hw.alps_count):
         ui.step("ALPS " + hw.alps_side(i))
         if alps_try_skip(ctx, i):
             continue
         _echo("Датчик ALPS подключите USB-кабелем к хосту (другие ALPS можно не отключать).\n"
               "Режим DFU: зажмите BOOT, нажмите и отпустите RESET, отпустите BOOT.")
-        flash_with_retry(fl, make_alps_job(fl, i))
+        if way == "dfu":
+            ui.info("Способ: katapult и Klipper за один сеанс DFU.")
+        else:
+            ui.info("Способ: katapult через DFU, затем Klipper через katapult. Если katapult уже на плате "
+                    "(прошлая попытка), на запросе DFU ответьте s.")
+        flash_with_retry(fl, make_alps_job(fl, i, "dfuall" if way == "dfu" else "full"))
 
 
 def stage_flash_heads_katapult(ctx: InstallContext) -> None:
@@ -541,8 +576,8 @@ def stage_flash_main(ctx: InstallContext) -> None:
     ui.step(hw.main_label())
     if main_try_skip(ctx):
         return
-    m_dfu = "katapult и Klipper сразу по DFU (рекомендуется)"
-    m_kat = "katapult по DFU, затем Klipper через katapult"
+    m_dfu = WAY_DFU
+    m_kat = WAY_KAT
     if o.main_flash == "dfu":
         way = m_dfu
     elif o.main_flash == "katapult":
@@ -909,6 +944,7 @@ def run(ctx: InstallContext) -> int:
 
         ctx.set_hardware(HardwareDetector(o.conf, env.conf_env, ctx.reg, ctx.runner).detect())
         choose_heads_flash(ctx)
+        choose_alps_flash(ctx)
         print_plan(ctx)
         if need_flash:
             ctx.checks.check_hw_requirements(ctx.hw)

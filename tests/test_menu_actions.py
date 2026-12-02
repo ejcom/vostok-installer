@@ -42,18 +42,18 @@ class TestArgvBuilders(unittest.TestCase):
 
     def test_install_full(self):
         args = InstallArgs(main="octopus-pro-h723", heads="none", alps="2", heads_flash="dfu",
-                           main_flash="dfu", config_source="generate", dry_run=True,
+                           main_flash="dfu", alps_flash="katapult", config_source="generate", dry_run=True,
                            reflash=True, upgrade=True,
                            stages={"software": False, "flash": True, "config": False,
                                    "button": False, "theme": False})
         self.assertEqual(args.argv(), ["--main", "octopus-pro-h723", "--heads", "none", "--alps", "2",
-                                       "--heads-flash", "dfu", "--main-flash", "dfu",
+                                       "--alps-flash", "katapult", "--heads-flash", "dfu", "--main-flash", "dfu",
                                        "--config-source", "generate",
                                        "--skip-software", "--skip-config", "--skip-button",
                                        "--skip-theme", "--reflash", "--upgrade", "--dry-run"])
 
     def test_flash_only_variants(self):
-        base = InstallArgs(main="octopus-pro-h723", heads="v2", alps="1", heads_flash="dfu")
+        base = InstallArgs(main="octopus-pro-h723", heads="v2", alps="1", heads_flash="dfu", alps_flash="dfu")
         main = flash_only_args("main", base).argv()
         for flag in ("--skip-software", "--skip-config", "--skip-button", "--skip-theme",
                      "--skip-board", "alps", "heads", "--reflash", "--main"):
@@ -66,8 +66,10 @@ class TestArgvBuilders(unittest.TestCase):
         alps = flash_only_args("alps", base).argv()
         self.assertIn("heads", alps)
         self.assertIn("main", alps)
+        self.assertIn("--alps-flash", alps)
         everything = flash_only_args("all", base).argv()
         self.assertIn("--reflash", everything)
+        self.assertIn("--alps-flash", everything)
         self.assertNotIn("--skip-flash", everything)
 
     def test_update_configure_theme_button(self):

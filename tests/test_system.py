@@ -4,6 +4,7 @@ import io
 import os
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -105,6 +106,81 @@ class SystemTest(unittest.TestCase):
         self.assertEqual(self.log_lines(), ["$ sh -c echo одна; echo две >&2", "одна", "две"])
         with self.assertRaises(system.CommandError):
             self.out(r.run, ["sh", "-c", "echo x; exit 2"], tee=True)
+
+    def test_with_timeout_helper(self):
+        self.assertEqual(system.with_timeout(["dfu-util", "-l"], 30),
+                         ["timeout", "-k", str(system.KILL_AFTER), "30", "dfu-util", "-l"])
+        self.assertEqual(system.TIMEOUT_RC, 124)
+
+    def test_tee_returns_even_if_grandchild_holds_pipe(self):
+        # потомок завершается, а его фоновый внук держит stdout: возврат не должен ждать EOF
+        pidfile = self.dir / "pid"
+        self.stub("holder", 'sleep 4 & echo $! > "%s"; exit 0' % pidfile)
+        r = system.Runner(dry_run=False)
+        t0 = time.monotonic()
+        with self.path():
+            cp, _ = self.out(r.run, ["holder"], tee=True, check=False)
+        elapsed = time.monotonic() - t0
+        self.assertEqual(cp.returncode, 0)
+        self.assertLess(elapsed, 3)
+        pid = int(pidfile.read_text().strip())
+        self.addCleanup(self._kill, pid)
+
+    def test_tee_timeout_backstop(self):
+        # нет обёртки timeout: предел в Runner всё равно возвращает управление и гасит потомка
+        r = system.Runner(dry_run=False)
+        t0 = time.monotonic()
+        cp, _ = self.out(r.run, ["sleep", "60"], tee=True, check=False, timeout=1)
+        self.assertLess(time.monotonic() - t0, 10)
+        self.assertEqual(cp.returncode, system.TIMEOUT_RC)
+        self.assertIn("превышено время ожидания (1 с)", "\n".join(self.log_lines()))
+
+    def test_with_timeout_kills_group_despite_trap(self):
+        # обёртка timeout: TERM пойман потомком, но фоновый внук его не ловит и умирает от того же TERM
+        pidfile = self.dir / "pid"
+        self.stub("stubborn", 'trap "" TERM; sleep 60 & echo $! > "%s"; wait' % pidfile)
+        r = system.Runner(dry_run=False)
+        t0 = time.monotonic()
+        with self.path(), mock.patch.object(system, "KILL_AFTER", 1):
+            cp, _ = self.out(r.run, system.with_timeout(["stubborn"], 2), tee=True, check=False)
+        self.assertLess(time.monotonic() - t0, 10)
+        self.assertIn(cp.returncode, (124, 137, 143, -9))    # -9: timeout сам в группе и получает SIGKILL
+        pid = int(pidfile.read_text().strip())
+        self.addCleanup(self._kill, pid)
+        time.sleep(1.5)
+        with self.assertRaises(ProcessLookupError):
+            os.kill(pid, 0)                      # внук убит вместе с группой
+
+    def test_tee_interrupt_terminates_child(self):
+        # исключение в главном потоке (Ctrl+C): потомок получает TERM, вызов не виснет
+        pidfile = self.dir / "pid"
+        self.stub("sleeper", 'sleep 60 & echo $! > "%s"; wait' % pidfile)
+        r = system.Runner(dry_run=False)
+        procs = []
+
+        def boom(self_, timeout=None):
+            time.sleep(0.3)                          # дать потомку запуститься и записать pid
+            procs.append(self_)
+            raise KeyboardInterrupt
+
+        t0 = time.monotonic()
+        with self.path(), mock.patch.object(system.subprocess.Popen, "wait", boom):
+            with self.assertRaises(KeyboardInterrupt):
+                self.out(r.run, ["sleeper"], tee=True)
+        self.assertLess(time.monotonic() - t0, 5)
+        for _ in range(40):                          # pidfile мог ещё не быть записан
+            if pidfile.exists():
+                break
+            time.sleep(0.05)
+        pid = int(pidfile.read_text().strip())
+        self.addCleanup(self._kill, pid)
+        self.assertEqual(procs[0].wait(), -15)       # потомку отправлен TERM из обработчика
+
+    def _kill(self, pid):
+        try:
+            os.kill(pid, 9)
+        except ProcessLookupError:
+            pass
 
     def test_sudo_prefix(self):
         self.stub("sudo", 'echo "sudo $*" >> "%s"' % (self.dir / "calls"))

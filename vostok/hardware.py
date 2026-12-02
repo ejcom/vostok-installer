@@ -18,7 +18,10 @@ from pathlib import Path
 from typing import List, Optional, Sequence, Tuple
 
 from . import can_uuid as can_uuid_mod, ui
-from .system import Runner
+from .system import Runner, with_timeout
+
+DFU_PROBE_TIMEOUT = 30    # секунд на запросы состояния dfu-util -l (плата может не отвечать)
+DFU_UID_TIMEOUT = 60      # секунд на чтение UID чипа по DFU
 
 # usb-Klipper_<чип>_<серийный номер>-if00 (как sed в bash: чип жадный, серийный без "_")
 _BYID_RE = re.compile(r"^usb-Klipper_(.*)_([^_]*)-if[0-9]*$")
@@ -134,9 +137,9 @@ def dfu_count(runner: Optional[Runner]) -> int:
 
 def dfu_family(runner: Optional[Runner]) -> str:
     """Семейство чипа в DFU по адресу Option Bytes: f0|f4|h7|g|unknown."""
-    rc, out = probe(runner, ["sudo", "-n", "dfu-util", "-l"])
+    rc, out = probe(runner, with_timeout(["sudo", "-n", "dfu-util", "-l"], DFU_PROBE_TIMEOUT))
     if rc != 0:
-        rc, out = probe(runner, ["dfu-util", "-l"])
+        rc, out = probe(runner, with_timeout(["dfu-util", "-l"], DFU_PROBE_TIMEOUT))
         if rc != 0:
             out = ""
     low = out.lower()
@@ -181,8 +184,10 @@ def dfu_read_uid(runner: Runner, fam: str, log_file=None) -> str:
         return "000000000000"
     with tempfile.TemporaryDirectory() as tmp:
         uid_file = Path(tmp) / "uid.bin"
-        cp = runner.run(["dfu-util", "-a", "0", "-s", "%s:12:force" % addr, "-U", str(uid_file), "-d", "0483:df11"],
-                        sudo=True, check=False, stdout_file=log_file or os.devnull, append=True)
+        cp = runner.run(with_timeout(["dfu-util", "-a", "0", "-s", "%s:12:force" % addr, "-U", str(uid_file),
+                                      "-d", "0483:df11"], DFU_UID_TIMEOUT),
+                        sudo=True, check=False, stdout_file=log_file or os.devnull, append=True,
+                        timeout=DFU_UID_TIMEOUT)
         if cp.returncode != 0:
             return ""
         try:

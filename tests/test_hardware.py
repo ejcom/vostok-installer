@@ -14,7 +14,7 @@ sys.path.insert(0, os.path.dirname(HERE))
 
 from vostok import hardware, ui  # noqa: E402
 from vostok.boards import Registry  # noqa: E402
-from vostok.system import Runner  # noqa: E402
+from vostok.system import Runner, with_timeout  # noqa: E402
 
 INSTALLER = Path(os.path.dirname(HERE))
 REG = Registry(INSTALLER / "boards")
@@ -73,10 +73,15 @@ class TestProbes(Base):
         self.assertEqual(hardware.dfu_count(r), 2)
         for text, fam in (("@Option Bytes /0x1FFFF800/", "f0"), ("0x1fffc000", "f4"), ("x 0x5200201C", "h7"),
                           ("0x1FFF7800", "g"), ("", "unknown")):
-            r = FakeRunner({("sudo", "-n", "dfu-util", "-l"): (0, text)})
+            r = FakeRunner({tuple(with_timeout(["sudo", "-n", "dfu-util", "-l"], hardware.DFU_PROBE_TIMEOUT)): (0, text)})
             self.assertEqual(hardware.dfu_family(r), fam, text)
-        r = FakeRunner({("dfu-util", "-l"): (0, "0x1FFFC000")})
+        r = FakeRunner({tuple(with_timeout(["dfu-util", "-l"], hardware.DFU_PROBE_TIMEOUT)): (0, "0x1FFFC000")})
         self.assertEqual(hardware.dfu_family(r), "f4")
+
+    def test_dfu_family_timeout_keys(self):
+        # probes идут под timeout: превышение = код 124, семейство неизвестно
+        r = FakeRunner({tuple(with_timeout(["sudo", "-n", "dfu-util", "-l"], hardware.DFU_PROBE_TIMEOUT)): (124, "")})
+        self.assertEqual(hardware.dfu_family(r), "unknown")
 
     def test_queries_run_readonly_and_quiet(self):
         r = FakeRunner()
