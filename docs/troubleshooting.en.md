@@ -26,6 +26,12 @@ Manual retry: katapult stays in the board, Klipper stays stopped meanwhile.
 
 The scripts print these hints themselves on errors.
 
+## Klipper does not start: “Unknown pin chip name”
+
+If after installation Klipper reports an error like `Unknown pin chip name 'T0CB'`, the `printer.cfg` includes an electronics file built for a different scheme: it has pins prefixed `T0CB:`/`T1CB:` (CAN head boards), but the config has no `[mcu T0CB]`/`[mcu T1CB]` sections. Since 1.11 the installer checks this before writing and does not let you pick such a file without head boards (files for head-board schemes are marked “для схемы с платами голов” in the menu).
+
+To fix a config written by an older version: run `./install_vostok.sh configure`, choose “Generate your own config” (or a file that matches your electronics) — the installer writes a valid config, the previous one is kept as `*.bak-<date>`. If you edit the config by hand: connect the `[include electronics_…].cfg` matching your scheme and make sure every pin prefix (`T0CB:`, `alps:`) has its own `[mcu …]` section.
+
 ## The menu does not start
 
 `vostok_menu.sh` needs a real terminal and a dialog program:

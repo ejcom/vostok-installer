@@ -5,6 +5,7 @@
 """
 from __future__ import annotations
 
+import fnmatch
 import glob
 import os
 import re
@@ -54,22 +55,122 @@ def _read_text(path) -> str:
         raise VostokError("не удалось прочитать %s: %s" % (path, e))
 
 
+def _chain_text(text: str, path: str, seen: set, overlay: Dict[str, str]) -> List[Tuple[str, str]]:
+    """(realpath, текст) для текста и его include: маски glob, рекурсивно, каждый файл один раз.
+    Файл из overlay (ещё не записан) берётся из overlay, его include разрешаются от его пути;
+    include, для которого на диске файла ещё нет, разрешается по ключам overlay."""
+    out: List[Tuple[str, str]] = []
+    for ln in text.split("\n"):
+        m = re.match(r"^\s*\[include\s+([^\]]+)\]", ln)
+        if not m:
+            continue
+        pat = m.group(1).strip()
+        base = os.path.dirname(path)
+        found = set(glob.glob(os.path.join(base, pat)))
+        for rf in overlay:                       # файл будет скопирован рядом, на диске его ещё нет
+            try:
+                rel = os.path.relpath(rf, base)
+            except ValueError:
+                continue
+            if not rel.startswith("..") and fnmatch.fnmatch(rel, pat):
+                found.add(rf)
+        for f in sorted(found):
+            rf = os.path.realpath(f)
+            if rf in seen:
+                continue
+            seen.add(rf)
+            if rf in overlay:
+                t = overlay[rf]
+            elif os.path.isfile(rf):
+                with open(rf, encoding="utf-8", errors="replace") as fh:
+                    t = fh.read()
+            else:
+                continue
+            out.append((rf, t))
+            out.extend(_chain_text(t, f, seen, overlay))
+    return out
+
+
+def _chain_file(path, seen: set, overlay: Dict[str, str]) -> List[Tuple[str, str]]:
+    path = os.path.realpath(str(path))
+    if path in seen or not os.path.isfile(path):
+        return []
+    with open(path, encoding="utf-8", errors="replace") as f:
+        text = f.read()
+    seen.add(path)
+    return [(path, text)] + _chain_text(text, str(path), seen, overlay)
+
+
 def read_with_includes(path, seen=None) -> str:
     """Текст файла и всех его ``[include …]`` (маски glob, рекурсивно, каждый файл один раз)."""
     seen = seen if seen is not None else set()
-    path = os.path.realpath(str(path))
-    if path in seen or not os.path.isfile(path):
-        return ""
-    seen.add(path)
-    with open(path, encoding="utf-8", errors="replace") as f:
-        text = f.read()
-    out = [text]
-    for ln in text.split("\n"):
-        m = re.match(r"^\s*\[include\s+([^\]]+)\]", ln)
-        if m:
-            for f in sorted(glob.glob(os.path.join(os.path.dirname(path), m.group(1).strip()))):
-                out.append(read_with_includes(f, seen))
-    return "\n".join(out)
+    return "\n".join(t for _, t in _chain_file(path, seen, {}))
+
+
+def include_chain(text: str, main_path, overlay: Optional[Dict[str, str]] = None) -> List[Tuple[str, str]]:
+    """Цепочка (realpath, текст) для текста, который станет содержимым main_path, но ещё не записан.
+    Include разрешаются от dirname(main_path); overlay - {realpath: содержимое} файлов, которые будут
+    скопированы рядом (electronics, printer_base.cfg) и с диска ещё не читаются. Сам main_path помечен
+    прочитанным, чтобы не подхватить старый файл с диска."""
+    overlay = overlay or {}
+    path = os.path.realpath(str(main_path))
+    return [(path, text)] + _chain_text(text, str(main_path), {path}, overlay)
+
+
+# ------------------------------------------------------------------ пины: ссылки на платы ([mcu <имя>])
+
+_PIN_KEY = re.compile(r"(pins?|adc)\d*$")   # *_pin, pins, pin1/pin2 (danalock), adc1/adc2 (hall)
+
+
+def _pin_refs(text: str) -> List[Tuple[str, str, str, str]]:
+    """(секция, ключ, плата, значение) для значений ключей *_pin/pins/pinN/adcN с платой-префиксом
+    («MCU:ПИН», «alps:PD13», «T0CB:PB6»). Семантика klippy/pins.py: префикс - до «:» после снятия
+    !^~ и пробелов; probe: и пины без префикса (главная плата) не считаются."""
+    res: List[Tuple[str, str, str, str]] = []
+    for sec in sections(text):
+        for key, value in sec.items:
+            if not _PIN_KEY.search(key):
+                continue
+            clean = value.split(" #")[0].split("\t#")[0]
+            for part in clean.split(","):
+                v = re.sub(r"^[!^~\s]+", "", part.strip())
+                if ":" not in v:
+                    continue
+                mcu = v.split(":", 1)[0].strip()
+                if not mcu or mcu == "probe":
+                    continue
+                res.append((sec.name, key, mcu, part.strip()))
+    return res
+
+
+def referenced_mcus(text: str) -> set:
+    """Имена плат из префиксов пинов текста (для фильтра файлов «под платы голов»)."""
+    return {mcu for _, _, mcu, _ in _pin_refs(text)}
+
+
+@dataclass
+class McuRef:
+    """Пины одного файла ссылаются на плату mcu, секции [mcu mcu] в цепочке нет; uses - «[секция] ключ=значение»."""
+    source: str
+    mcu: str
+    uses: List[str]
+
+
+def unknown_mcu_refs(chain: List[Tuple[str, str]]) -> List[McuRef]:
+    """Ссылки пинов на платы, которых нет среди секций [mcu …] цепочки (printer.cfg + include).
+    «mcu» (главная плата) не проверяется, probe: не считается."""
+    known = {"mcu"}
+    for _, t in chain:
+        for s in sections(t):
+            if s.name.startswith("mcu"):
+                known.add("mcu" if s.name == "mcu" else s.name[4:].strip())
+    found: Dict[Tuple[str, str], List[str]] = {}
+    for path, t in chain:
+        for sec, key, mcu, value in _pin_refs(t):
+            if mcu in known:
+                continue
+            found.setdefault((path, mcu), []).append("[%s] %s=%s" % (sec, key, value))
+    return [McuRef(path, mcu, uses) for (path, mcu), uses in sorted(found.items())]
 
 
 def _name(raw: str) -> str:

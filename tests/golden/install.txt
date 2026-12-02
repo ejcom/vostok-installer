@@ -665,9 +665,27 @@ DRYRUN	stm32h723xx.config	usb
   - стандартный: корень main, поддерживается автором (electronics_octopus_pro_v1.1_h723_5x2240_2xH36v1.3.cfg);
   - пользовательский: каталог user_configs, конфиги пользователей (4 шт.), могут не совпадать с документацией;
   - сгенерировать свой: шаблон без плат и драйверов + пресеты найденных плат, пины драйверов и моторов вы впишете сами;
-[dry-run] чистая установка: записал бы в <CASE>/pd/config из main printer.cfg, printer_base.cfg, chamber_heater.cfg, postprocessing/ и electronics_octopus_pro_v1.1_h723_5x2240_2xH36v1.3.cfg (источник: standard)
+Драйверы моторов: как в стоковом конфиге (x=2240,w=2240,yl=2240,yr=2240,z=2240,e0=2209,e1=2209). Другие задаются опцией --drivers.
+Чистая установка: пины и параметры моторов берутся из стокового конфига main (electronics_octopus_pro_v1.1_h723_5x2240_2xH36v1.3.cfg)
+конфиг электроники сгенерирован: electronics_octopus_pro_v1.1_h723_5x2240_2x2209.cfg (драйверы: x=2240,w=2240,yl=2240,yr=2240,z=2240,e0=2209,e1=2209)
+  подставлено пинов из эталона: 42
+  подставлено пинов экструдеров на разъёмы MOTOR4 (E0) и MOTOR5 (E1): 8
+[dry-run] чистая установка: записал бы в <CASE>/pd/config из main printer.cfg, printer_base.cfg, chamber_heater.cfg, postprocessing/ и electronics_octopus_pro_v1.1_h723_5x2240_2x2209.cfg (источник: generate)
 [mcu]
 serial: /dev/serial/by-id/usb-Klipper_stm32h723xx_DRYRUN-if00
+ВНИМАНИЕ: Сгенерирован electronics_octopus_pro_v1.1_h723_5x2240_2x2209.cfg: Klipper не запустится, пока вы не впишете пины.
+  0. Пины моторов и драйверов взяты из стокового конфига main (X: MOTOR2, W: MOTOR0, YL: MOTOR3, YR: MOTOR1, Z: MOTOR7, экструдеры: MOTOR4 и MOTOR5): проверьте, что драйверы стоят в этих разъёмах.
+  1. Впишите пины по схеме СВОЕЙ платы (пустых пинов: 1). Они помечены ЗАПОЛНИТЕ:
+     Распиновка Octopus Pro v1.1 H723: <INSTALL>/pinouts/BTT/Octopus_Pro/v1_1/pinout.jpg
+       онлайн: https://github.com/ejcom/vostok-installer/blob/main/pinouts/BTT/Octopus_Pro/v1_1/pinout.jpg
+     Внимание, Octopus Pro v1.1 H723: в v1.1 часть пинов изменена относительно v1.0 и не совпадает с листами/конфигами v1.0: HE0=PA0 (было PA2), HE2=PB0 (было PB10), Motor3-EN=PA2 (было PA0), RGB=PB10 (было PB0); Motor3-EN на картинке не указан. Список изменений: https://github.com/bigtreetech/BIGTREETECH-OCTOPUS-Pro#changes-in-v11-compared-to-v10
+       [extruder]: heater_pin
+  2. Проверьте параметры моторов (run_current, stealthchop_threshold, interpolate): они взяты из эталонного конфига (по умолчанию ваш; для чистой установки стоковый main под TMC2240),
+     у вашего драйвера и мотора они могут быть другими. sense_resistor выставлен по документации BTT (5160 и 5160T Pro 0.075, 5160T Plus 0.022, 2130/2208/2209 0.110); если у вас другой модуль, исправьте.
+  3. Проверьте направления моторов (знак ! у dir_pin) и full_steps_per_rotation после первого запуска.
+  4. Если используете chamber_heater.cfg, проверьте, что его пины не пересекаются с вашей проводкой.
+ВНИМАНИЕ: Пины из таблицы разъёмов Octopus Pro (конфиги репозитория, не main), сверьте со своей схемой подключения: [extruder], [extruder1], [carriage xc], [dual_carriage wc], [probe], [output_pin probe_enable], [heater_fan e0_fan], [heater_fan e1_fan]
+ВНИМАНИЕ: [extruder] heater_pin: пин PA2 из таблицы разъёмов Octopus Pro уже занят ([stepper motor_yl] enable_pin), оставлен пустым - впишите свободный пин
 [dry-run] после записи конфига спросил бы про дополнительные модули: chamber_heater.cfg
 
 == Запуск Klipper ==
@@ -680,7 +698,7 @@ serial: /dev/serial/by-id/usb-Klipper_stm32h723xx_DRYRUN-if00
 [dry-run] <INSTALL>/install_fluidd_theme.sh -y
 
 Что осталось сделать вручную:
-  1. Адаптировать electronics_*.cfg под вашу электронику (драйверы, термисторы, пины) и проверить printer.cfg: все параметры описаны комментариями.
+  1. Вписать пины в сгенерированный electronics_octopus_pro_v1.1_h723_5x2240_2x2209.cfg (поиск: ЗАПОЛНИТЕ), сверить блоки с пометкой СВЕРЬТЕ, проверить параметры моторов и драйверов, затем перезапустить Klipper.
   2. Проверить термисторы голов: возьмите термистор пальцами, температура должна расти у нужной головы (иначе поменяйте T0CB и T1CB местами).
   3. ALPS: добавьте [static_pwm_clock]/[load_cell_probe] (см. документацию ALPS) и выполните LOAD_CELL_CALIBRATE.
   4. Fluidd: ⏻ (вверху справа) -> mcu-update -> Start обновляет Klipper и прошивки всех MCU.
@@ -971,9 +989,27 @@ DRYRUN	stm32h723xx.config	usb
   - стандартный: корень main, поддерживается автором (electronics_octopus_pro_v1.1_h723_5x2240_2xH36v1.3.cfg);
   - пользовательский: каталог user_configs, конфиги пользователей (4 шт.), могут не совпадать с документацией;
   - сгенерировать свой: шаблон без плат и драйверов + пресеты найденных плат, пины драйверов и моторов вы впишете сами;
-[dry-run] чистая установка: записал бы в <CASE>/pd/config из main printer.cfg, printer_base.cfg, chamber_heater.cfg, postprocessing/ и electronics_octopus_pro_v1.1_h723_5x2240_2xH36v1.3.cfg (источник: standard)
+Драйверы моторов: как в стоковом конфиге (x=2240,w=2240,yl=2240,yr=2240,z=2240,e0=2209,e1=2209). Другие задаются опцией --drivers.
+Чистая установка: пины и параметры моторов берутся из стокового конфига main (electronics_octopus_pro_v1.1_h723_5x2240_2xH36v1.3.cfg)
+конфиг электроники сгенерирован: electronics_octopus_pro_v1.1_h723_5x2240_2x2209.cfg (драйверы: x=2240,w=2240,yl=2240,yr=2240,z=2240,e0=2209,e1=2209)
+  подставлено пинов из эталона: 42
+  подставлено пинов экструдеров на разъёмы MOTOR4 (E0) и MOTOR5 (E1): 8
+[dry-run] чистая установка: записал бы в <CASE>/pd/config из main printer.cfg, printer_base.cfg, chamber_heater.cfg, postprocessing/ и electronics_octopus_pro_v1.1_h723_5x2240_2x2209.cfg (источник: generate)
 [mcu]
 serial: /dev/serial/by-id/usb-Klipper_stm32h723xx_DRYRUN-if00
+ВНИМАНИЕ: Сгенерирован electronics_octopus_pro_v1.1_h723_5x2240_2x2209.cfg: Klipper не запустится, пока вы не впишете пины.
+  0. Пины моторов и драйверов взяты из стокового конфига main (X: MOTOR2, W: MOTOR0, YL: MOTOR3, YR: MOTOR1, Z: MOTOR7, экструдеры: MOTOR4 и MOTOR5): проверьте, что драйверы стоят в этих разъёмах.
+  1. Впишите пины по схеме СВОЕЙ платы (пустых пинов: 1). Они помечены ЗАПОЛНИТЕ:
+     Распиновка Octopus Pro v1.1 H723: <INSTALL>/pinouts/BTT/Octopus_Pro/v1_1/pinout.jpg
+       онлайн: https://github.com/ejcom/vostok-installer/blob/main/pinouts/BTT/Octopus_Pro/v1_1/pinout.jpg
+     Внимание, Octopus Pro v1.1 H723: в v1.1 часть пинов изменена относительно v1.0 и не совпадает с листами/конфигами v1.0: HE0=PA0 (было PA2), HE2=PB0 (было PB10), Motor3-EN=PA2 (было PA0), RGB=PB10 (было PB0); Motor3-EN на картинке не указан. Список изменений: https://github.com/bigtreetech/BIGTREETECH-OCTOPUS-Pro#changes-in-v11-compared-to-v10
+       [extruder]: heater_pin
+  2. Проверьте параметры моторов (run_current, stealthchop_threshold, interpolate): они взяты из эталонного конфига (по умолчанию ваш; для чистой установки стоковый main под TMC2240),
+     у вашего драйвера и мотора они могут быть другими. sense_resistor выставлен по документации BTT (5160 и 5160T Pro 0.075, 5160T Plus 0.022, 2130/2208/2209 0.110); если у вас другой модуль, исправьте.
+  3. Проверьте направления моторов (знак ! у dir_pin) и full_steps_per_rotation после первого запуска.
+  4. Если используете chamber_heater.cfg, проверьте, что его пины не пересекаются с вашей проводкой.
+ВНИМАНИЕ: Пины из таблицы разъёмов Octopus Pro (конфиги репозитория, не main), сверьте со своей схемой подключения: [extruder], [extruder1], [carriage xc], [dual_carriage wc], [probe], [output_pin probe_enable], [heater_fan e0_fan], [heater_fan e1_fan]
+ВНИМАНИЕ: [extruder] heater_pin: пин PA2 из таблицы разъёмов Octopus Pro уже занят ([stepper motor_yl] enable_pin), оставлен пустым - впишите свободный пин
 [dry-run] после записи конфига спросил бы про дополнительные модули: chamber_heater.cfg
 
 == Запуск Klipper ==
@@ -986,7 +1022,7 @@ serial: /dev/serial/by-id/usb-Klipper_stm32h723xx_DRYRUN-if00
 [dry-run] <INSTALL>/install_fluidd_theme.sh -y
 
 Что осталось сделать вручную:
-  1. Адаптировать electronics_*.cfg под вашу электронику (драйверы, термисторы, пины) и проверить printer.cfg: все параметры описаны комментариями.
+  1. Вписать пины в сгенерированный electronics_octopus_pro_v1.1_h723_5x2240_2x2209.cfg (поиск: ЗАПОЛНИТЕ), сверить блоки с пометкой СВЕРЬТЕ, проверить параметры моторов и драйверов, затем перезапустить Klipper.
   2. Проверить термисторы голов: возьмите термистор пальцами, температура должна расти у нужной головы (иначе поменяйте T0CB и T1CB местами).
   3. ALPS: добавьте [static_pwm_clock]/[load_cell_probe] (см. документацию ALPS) и выполните LOAD_CELL_CALIBRATE.
   4. Fluidd: ⏻ (вверху справа) -> mcu-update -> Start обновляет Klipper и прошивки всех MCU.
@@ -1258,9 +1294,27 @@ DRYRUN	stm32h723xx.config	usb
   - стандартный: корень main, поддерживается автором (electronics_octopus_pro_v1.1_h723_5x2240_2xH36v1.3.cfg);
   - пользовательский: каталог user_configs, конфиги пользователей (4 шт.), могут не совпадать с документацией;
   - сгенерировать свой: шаблон без плат и драйверов + пресеты найденных плат, пины драйверов и моторов вы впишете сами;
-[dry-run] чистая установка: записал бы в <CASE>/pd/config из main printer.cfg, printer_base.cfg, chamber_heater.cfg, postprocessing/ и electronics_octopus_pro_v1.1_h723_5x2240_2xH36v1.3.cfg (источник: standard)
+Драйверы моторов: как в стоковом конфиге (x=2240,w=2240,yl=2240,yr=2240,z=2240,e0=2209,e1=2209). Другие задаются опцией --drivers.
+Чистая установка: пины и параметры моторов берутся из стокового конфига main (electronics_octopus_pro_v1.1_h723_5x2240_2xH36v1.3.cfg)
+конфиг электроники сгенерирован: electronics_octopus_pro_v1.1_h723_5x2240_2x2209.cfg (драйверы: x=2240,w=2240,yl=2240,yr=2240,z=2240,e0=2209,e1=2209)
+  подставлено пинов из эталона: 42
+  подставлено пинов экструдеров на разъёмы MOTOR4 (E0) и MOTOR5 (E1): 8
+[dry-run] чистая установка: записал бы в <CASE>/pd/config из main printer.cfg, printer_base.cfg, chamber_heater.cfg, postprocessing/ и electronics_octopus_pro_v1.1_h723_5x2240_2x2209.cfg (источник: generate)
 [mcu]
 serial: /dev/serial/by-id/usb-Klipper_stm32h723xx_DRYRUN-if00
+ВНИМАНИЕ: Сгенерирован electronics_octopus_pro_v1.1_h723_5x2240_2x2209.cfg: Klipper не запустится, пока вы не впишете пины.
+  0. Пины моторов и драйверов взяты из стокового конфига main (X: MOTOR2, W: MOTOR0, YL: MOTOR3, YR: MOTOR1, Z: MOTOR7, экструдеры: MOTOR4 и MOTOR5): проверьте, что драйверы стоят в этих разъёмах.
+  1. Впишите пины по схеме СВОЕЙ платы (пустых пинов: 1). Они помечены ЗАПОЛНИТЕ:
+     Распиновка Octopus Pro v1.1 H723: <CASE>/home/vostok-installer/pinouts/BTT/Octopus_Pro/v1_1/pinout.jpg
+       онлайн: https://github.com/ejcom/vostok-installer/blob/main/pinouts/BTT/Octopus_Pro/v1_1/pinout.jpg
+     Внимание, Octopus Pro v1.1 H723: в v1.1 часть пинов изменена относительно v1.0 и не совпадает с листами/конфигами v1.0: HE0=PA0 (было PA2), HE2=PB0 (было PB10), Motor3-EN=PA2 (было PA0), RGB=PB10 (было PB0); Motor3-EN на картинке не указан. Список изменений: https://github.com/bigtreetech/BIGTREETECH-OCTOPUS-Pro#changes-in-v11-compared-to-v10
+       [extruder]: heater_pin
+  2. Проверьте параметры моторов (run_current, stealthchop_threshold, interpolate): они взяты из эталонного конфига (по умолчанию ваш; для чистой установки стоковый main под TMC2240),
+     у вашего драйвера и мотора они могут быть другими. sense_resistor выставлен по документации BTT (5160 и 5160T Pro 0.075, 5160T Plus 0.022, 2130/2208/2209 0.110); если у вас другой модуль, исправьте.
+  3. Проверьте направления моторов (знак ! у dir_pin) и full_steps_per_rotation после первого запуска.
+  4. Если используете chamber_heater.cfg, проверьте, что его пины не пересекаются с вашей проводкой.
+ВНИМАНИЕ: Пины из таблицы разъёмов Octopus Pro (конфиги репозитория, не main), сверьте со своей схемой подключения: [extruder], [extruder1], [carriage xc], [dual_carriage wc], [probe], [output_pin probe_enable], [heater_fan e0_fan], [heater_fan e1_fan]
+ВНИМАНИЕ: [extruder] heater_pin: пин PA2 из таблицы разъёмов Octopus Pro уже занят ([stepper motor_yl] enable_pin), оставлен пустым - впишите свободный пин
 [dry-run] после записи конфига спросил бы про дополнительные модули: chamber_heater.cfg
 
 == Запуск Klipper ==
@@ -1273,7 +1327,7 @@ serial: /dev/serial/by-id/usb-Klipper_stm32h723xx_DRYRUN-if00
 [dry-run] <CASE>/home/vostok-installer/install_fluidd_theme.sh -y
 
 Что осталось сделать вручную:
-  1. Адаптировать electronics_*.cfg под вашу электронику (драйверы, термисторы, пины) и проверить printer.cfg: все параметры описаны комментариями.
+  1. Вписать пины в сгенерированный electronics_octopus_pro_v1.1_h723_5x2240_2x2209.cfg (поиск: ЗАПОЛНИТЕ), сверить блоки с пометкой СВЕРЬТЕ, проверить параметры моторов и драйверов, затем перезапустить Klipper.
   2. Проверить термисторы голов: возьмите термистор пальцами, температура должна расти у нужной головы (иначе поменяйте T0CB и T1CB местами).
   3. ALPS: добавьте [static_pwm_clock]/[load_cell_probe] (см. документацию ALPS) и выполните LOAD_CELL_CALIBRATE.
   4. Fluidd: ⏻ (вверху справа) -> mcu-update -> Start обновляет Klipper и прошивки всех MCU.
@@ -1411,9 +1465,27 @@ Octopus Pro v1.1 H723: пропускаю
   - стандартный: корень main, поддерживается автором (electronics_octopus_pro_v1.1_h723_5x2240_2xH36v1.3.cfg);
   - пользовательский: каталог user_configs, конфиги пользователей (4 шт.), могут не совпадать с документацией;
   - сгенерировать свой: шаблон без плат и драйверов + пресеты найденных плат, пины драйверов и моторов вы впишете сами;
-[dry-run] чистая установка: записал бы в <CASE>/pd/config из main printer.cfg, printer_base.cfg, chamber_heater.cfg, postprocessing/ и electronics_octopus_pro_v1.1_h723_5x2240_2xH36v1.3.cfg (источник: standard)
+Драйверы моторов: как в стоковом конфиге (x=2240,w=2240,yl=2240,yr=2240,z=2240,e0=2209,e1=2209). Другие задаются опцией --drivers.
+Чистая установка: пины и параметры моторов берутся из стокового конфига main (electronics_octopus_pro_v1.1_h723_5x2240_2xH36v1.3.cfg)
+конфиг электроники сгенерирован: electronics_octopus_pro_v1.1_h723_5x2240_2x2209.cfg (драйверы: x=2240,w=2240,yl=2240,yr=2240,z=2240,e0=2209,e1=2209)
+  подставлено пинов из эталона: 42
+  подставлено пинов экструдеров на разъёмы MOTOR4 (E0) и MOTOR5 (E1): 8
+[dry-run] чистая установка: записал бы в <CASE>/pd/config из main printer.cfg, printer_base.cfg, chamber_heater.cfg, postprocessing/ и electronics_octopus_pro_v1.1_h723_5x2240_2x2209.cfg (источник: generate)
 [mcu]
 serial: /dev/serial/by-id/usb-Klipper_stm32h723xx_0123456789AB-if00
+ВНИМАНИЕ: Сгенерирован electronics_octopus_pro_v1.1_h723_5x2240_2x2209.cfg: Klipper не запустится, пока вы не впишете пины.
+  0. Пины моторов и драйверов взяты из стокового конфига main (X: MOTOR2, W: MOTOR0, YL: MOTOR3, YR: MOTOR1, Z: MOTOR7, экструдеры: MOTOR4 и MOTOR5): проверьте, что драйверы стоят в этих разъёмах.
+  1. Впишите пины по схеме СВОЕЙ платы (пустых пинов: 1). Они помечены ЗАПОЛНИТЕ:
+     Распиновка Octopus Pro v1.1 H723: <INSTALL>/pinouts/BTT/Octopus_Pro/v1_1/pinout.jpg
+       онлайн: https://github.com/ejcom/vostok-installer/blob/main/pinouts/BTT/Octopus_Pro/v1_1/pinout.jpg
+     Внимание, Octopus Pro v1.1 H723: в v1.1 часть пинов изменена относительно v1.0 и не совпадает с листами/конфигами v1.0: HE0=PA0 (было PA2), HE2=PB0 (было PB10), Motor3-EN=PA2 (было PA0), RGB=PB10 (было PB0); Motor3-EN на картинке не указан. Список изменений: https://github.com/bigtreetech/BIGTREETECH-OCTOPUS-Pro#changes-in-v11-compared-to-v10
+       [extruder]: heater_pin
+  2. Проверьте параметры моторов (run_current, stealthchop_threshold, interpolate): они взяты из эталонного конфига (по умолчанию ваш; для чистой установки стоковый main под TMC2240),
+     у вашего драйвера и мотора они могут быть другими. sense_resistor выставлен по документации BTT (5160 и 5160T Pro 0.075, 5160T Plus 0.022, 2130/2208/2209 0.110); если у вас другой модуль, исправьте.
+  3. Проверьте направления моторов (знак ! у dir_pin) и full_steps_per_rotation после первого запуска.
+  4. Если используете chamber_heater.cfg, проверьте, что его пины не пересекаются с вашей проводкой.
+ВНИМАНИЕ: Пины из таблицы разъёмов Octopus Pro (конфиги репозитория, не main), сверьте со своей схемой подключения: [extruder], [extruder1], [carriage xc], [dual_carriage wc], [probe], [output_pin probe_enable], [heater_fan e0_fan], [heater_fan e1_fan]
+ВНИМАНИЕ: [extruder] heater_pin: пин PA2 из таблицы разъёмов Octopus Pro уже занят ([stepper motor_yl] enable_pin), оставлен пустым - впишите свободный пин
 [dry-run] после записи конфига спросил бы про дополнительные модули: chamber_heater.cfg
 
 == Запуск Klipper ==
@@ -1426,7 +1498,7 @@ serial: /dev/serial/by-id/usb-Klipper_stm32h723xx_0123456789AB-if00
 [dry-run] <INSTALL>/install_fluidd_theme.sh -y
 
 Что осталось сделать вручную:
-  1. Адаптировать electronics_*.cfg под вашу электронику (драйверы, термисторы, пины) и проверить printer.cfg: все параметры описаны комментариями.
+  1. Вписать пины в сгенерированный electronics_octopus_pro_v1.1_h723_5x2240_2x2209.cfg (поиск: ЗАПОЛНИТЕ), сверить блоки с пометкой СВЕРЬТЕ, проверить параметры моторов и драйверов, затем перезапустить Klipper.
   2. Проверить термисторы голов: возьмите термистор пальцами, температура должна расти у нужной головы (иначе поменяйте T0CB и T1CB местами).
   3. ALPS: добавьте [static_pwm_clock]/[load_cell_probe] (см. документацию ALPS) и выполните LOAD_CELL_CALIBRATE.
   4. Fluidd: ⏻ (вверху справа) -> mcu-update -> Start обновляет Klipper и прошивки всех MCU.

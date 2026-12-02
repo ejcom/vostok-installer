@@ -160,7 +160,8 @@ class TestTranslate(unittest.TestCase):
     def test_option_values(self):
         t = prompt_tr.translate
         self.assertEqual(t("Повторить"), "Retry")
-        self.assertEqual(t("Стандартный (корень main)"), "Standard (main branch root)")
+        self.assertEqual(t("Стандартный: стоковый main (заменит вашу электронику)"), "Standard: stock main (replaces your electronics)")
+        self.assertEqual(t("Выбрать другой файл электроники?"), "Choose another electronics file?")
         self.assertEqual(t("TMC2240 (SPI)"), "TMC2240 (SPI)")          # латиница - как есть
         self.assertEqual(t("нет (пассивная плата, например fly miniAB)"),
                          "none (a passive board, e.g. fly miniAB)")

@@ -461,7 +461,7 @@ class TestElectronicsChoice(Base):
             self.assertEqual(self.configurator(cf.Options(config_source=src)).pick_electronics(ROOT, True), (src, ""))
 
     def test_pick_by_source_option(self):
-        c = self.configurator(cf.Options(config_source="standard"))
+        c = self.configurator(cf.Options(config_source="standard"), hw=self.hw(heads="v1.3"))
         self.assertEqual(c.pick_electronics(ROOT, False), ("standard", STOCK))
         empty = self.tmp / "empty"
         empty.mkdir()
@@ -495,10 +495,16 @@ class TestElectronicsChoice(Base):
         self.assertEqual(seen[0][2], [cf.SRC_LBL_STD, cf.SRC_LBL_USR, cf.SRC_LBL_GEN, cf.SRC_LBL_SKIP])
         self.assertIn("  - стандартный: корень main, поддерживается автором (%s);" % STOCK, out)
         self.assertIn("(4 шт.)", out)
-        # чистая установка: по умолчанию - стандартный; плата без готового файла - генерация
+        # чистая установка: единственный h723-файл - под платы голов, по умолчанию генерация
         seen.clear()
         with mock.patch.object(ui, "ask_choice", fake_choice):
             res, _, _ = capture(self.configurator().pick_electronics, ROOT, False)
+        self.assertEqual(res, ("generate", ""))
+        self.assertEqual(seen[0][1], cf.SRC_LBL_GEN)
+        # есть файл под плату и головы - по умолчанию стандартный
+        seen.clear()
+        with mock.patch.object(ui, "ask_choice", fake_choice):
+            res, _, _ = capture(self.configurator(hw=self.hw(heads="v1.3")).pick_electronics, ROOT, False)
         self.assertEqual(res, ("standard", STOCK))
         self.assertEqual(seen[0][1], cf.SRC_LBL_STD)
         self.assertEqual(seen[1][1], STOCK)        # файл, подходящий плате
@@ -518,7 +524,7 @@ class TestElectronicsChoice(Base):
             return next(answers)
 
         with mock.patch.object(ui, "ask_choice", fake_choice):
-            res, _, err = capture(self.configurator().pick_electronics, ROOT, False)
+            res, _, err = capture(self.configurator(hw=self.hw(heads="ebb42")).pick_electronics, ROOT, False)
         self.assertEqual(res, ("user", "electronics_octopus_v1.1_f446_7x2209.cfg"))
         self.assertIn("user_configs: конфиги ведут пользователи", err)
         self.assertEqual(seen[1][0], "electronics_octopus_pro_v1.1_h723_5x2209_2xebb42.cfg")
@@ -648,7 +654,9 @@ class TestStageConfig(Base):
         c = self.configurator(opts, hw)
         if mcu:
             c.mcu = mcu
-        _, out, err = capture(c.stage_config)
+        res, out, err = capture(c.stage_config)
+        if isinstance(res, BaseException):      # capture возвращает исключение, не бросает
+            raise res
         return c, out, err
 
     def test_clean_install_standard(self):
@@ -686,12 +694,68 @@ class TestStageConfig(Base):
 
     def test_foreign_cfg_is_clean_install_with_backup(self):
         (self.pd / "config" / "printer.cfg").write_bytes((FIXTURES / "kiauh_printer.cfg").read_bytes())
-        c, out, err = self.run_stage(cf.Options(config_source="standard", modules="none"))
+        hw = self.hw(heads="v1.3")
+        mcu = cf.McuValues(bridge_uuid="821a4dc3b8eb", head_uuid=["bcc1147e110d", "21ad41ca6772"])
+        c, out, err = self.run_stage(cf.Options(config_source="standard", modules="none"), hw, mcu)
         self.assertIn("не похож на конфиг VOSTOK", err)
         self.assertIn("прежние файлы сохранены как *.bak-", err)
         files = tree(self.pd / "config")
         self.assertTrue(any(f.startswith("printer.cfg.bak-") for f in files))
         self.assertIn("[include printer_base.cfg]", files["printer.cfg"].decode("utf-8"))
+
+    def test_standard_head_file_rejected_and_rechosen_as_skip(self):
+        """heads=none + файл под платы голов: валидация отклоняет, пере-выбор -> skip, ничего не записано."""
+        self.seed_vostok(extra="\n[extruder]\nheater_pin: T9CB:PB10\n")   # висячая ссылка от прошлого запуска
+        ui.set_options(yes=False)
+        head_lbl = "%s (для схемы с платами голов)" % STOCK
+        answers = iter([head_lbl, cf.SRC_LBL_SKIP])   # 1-й выбор файла, затем источник skip
+        with mock.patch.object(ui, "have_tty", return_value=True), \
+                mock.patch.object(ui, "ask_yn", return_value=True) as ask, \
+                mock.patch.object(ui, "ask_choice", side_effect=lambda q, d, o: next(answers)):
+            c, out, err = self.run_stage(cf.Options(config_source="standard", modules="none"), self.hw(alps=0))
+        self.assertEqual(c.el_src, "skip")
+        self.assertIn("Конфиг не записан: пины ссылаются на платы, которых нет в итоговом printer.cfg", err)
+        self.assertIn("[mcu T0CB] нет, а пины есть:", err)
+        self.assertIn("Файл рассчитан на платы голов по CAN", err)
+        self.assertIn("Выбрать другой файл электроники?", ask.call_args_list[0][0][0])
+        self.assertIn("в существующем printer.cfg пины ссылаются на отсутствующие [mcu]", err)
+        self.assertIn("T9CB", err)
+        files = tree(self.pd / "config")
+        self.assertFalse([f for f in files if ".bak-" in f])           # ни записи, ни backup
+        self.assertIn("[include %s]" % STOCK, files["printer.cfg"].decode("utf-8"))
+
+    def test_standard_head_file_rejected_with_yes(self):
+        """-y и явно заданный файл под головы: валидация отклоняет, printer.cfg не изменён."""
+        self.seed_vostok()
+        ui.set_options(yes=True)
+        before = tree(self.pd / "config")
+        with self.assertRaises(VostokError) as cm:
+            self.run_stage(cf.Options(electronics=STOCK, modules="none"),
+                           self.hw(alps=0), cf.McuValues(main_serial="M1"))
+        self.assertIn("конфиг электроники не подходит к вашей схеме: printer.cfg не изменён", str(cm.exception))
+        self.assertEqual(tree(self.pd / "config"), before)
+
+    def test_yes_standard_without_matching_file_errors(self):
+        """-y + источник standard при heads=none (все файлы под головы): ошибка выбора, записи нет."""
+        self.seed_vostok()
+        ui.set_options(yes=True)
+        before = tree(self.pd / "config")
+        c = self.configurator(cf.Options(config_source="standard", modules="none"), self.hw(alps=0))
+        res, _, err = capture(c.stage_config)
+        self.assertIsInstance(res, VostokError)
+        self.assertIn("в standard нет electronics-файла под", str(res))
+        self.assertIn("без плат голов (файлы рассчитаны на T0CB/T1CB)", str(res))
+        self.assertIn("все файлы в standard рассчитаны на платы голов", err)
+        self.assertEqual(tree(self.pd / "config"), before)
+
+    def test_dry_run_warns_but_writes_nothing(self):
+        self.seed_vostok()
+        before = tree(self.pd / "config")
+        c, out, err = self.run_stage(cf.Options(electronics=STOCK, modules="none"),
+                                     self.hw(alps=0), cf.McuValues(main_serial="M1"), dry=True)
+        self.assertIn("[dry-run] при реальной записи конфиг был бы отклонён", err)
+        self.assertIn("[mcu T1CB] нет", err)
+        self.assertEqual(tree(self.pd / "config"), before)
 
     def test_dry_run_writes_nothing(self):
         self.seed_vostok()

@@ -44,7 +44,8 @@ EXACT: Dict[str, str] = {
     "Прервать установку": "Abort the install",
     "Прошить только Klipper по DFU (katapult уже записан)": "Flash only Klipper over DFU (katapult is already flashed)",
     # --- варианты источника конфига (configurator.SRC_LBL_*)
-    "Стандартный (корень main)": "Standard (main branch root)",
+    "Стандартный: стоковый main (заменит вашу электронику)": "Standard: stock main (replaces your electronics)",
+    "Выбрать другой файл электроники?": "Choose another electronics file?",
     "Пользовательский (user_configs)": "User-made (user_configs)",
     "Сгенерировать свой конфиг": "Generate my own config",
     "Пропустить редактирование конфига": "Skip config editing",

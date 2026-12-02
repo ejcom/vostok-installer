@@ -42,6 +42,8 @@ Keep the installer directory in place: the update button runs the scripts from i
    - **generate your own**: a blank template without boards and drivers + presets of the detected boards + a driver wizard; pins and parameters are taken from your current config, or from the stock main on a clean H723 installation;
    - **skip editing** (only if `printer.cfg` already exists, the default): only the missing `[mcu …]` sections are added.
 
+   Before writing, the installer checks that every pin of the final `printer.cfg` references a `[mcu …]` section the config will have: an unsuitable file (for example, one built for head boards in a scheme without heads; such files are marked “для схемы с платами голов” in the menu) is not written — you are asked to choose another one. Details: [CONFIGURATOR.en.md](../CONFIGURATOR.en.md).
+
    Then it asks about optional modules (for example `chamber_heater.cfg`) and checks for pin conflicts. Details and all rules: [CONFIGURATOR.en.md](../CONFIGURATOR.en.md). Files are copied to `~/printer_data/config`, previous ones are saved as `*.bak-<date>`.
 7. Starts Klipper, checks the firmware versions and installs the update button and the Fluidd theme.
 
