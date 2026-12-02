@@ -75,22 +75,25 @@ class TestInstallWizard(WizardCase):
         self.assertNotIn("--dry-run", argv)
         self.assertNotIn("--skip-klipperscreen", argv)        # KlipperScreen включён по умолчанию
 
-    def test_klipperscreen_follows_software_stage(self):
-        """Флажок «KlipperScreen» входит в этап ПО: этап ПО снят - KlipperScreen не ставится, даже если
-        флажок оставлен; в чек-листе он второй, включён."""
-        self.fb._answers = ["octopus-pro-h723", "none", "0", "standard", ["ks", "flash", "theme"], [], True]
+    def test_klipperscreen_is_a_separate_stage(self):
+        """«KlipperScreen» - отдельный этап: флажок действует и при снятом этапе ПО (на готовом принтере
+        ставят только KlipperScreen и темы). Живой прогон 2026-12-02: с привязкой к этапу ПО флажок
+        молча отбрасывался и KlipperScreen не ставился. В чек-листе он второй, включён."""
+        self.fb._answers = ["octopus-pro-h723", "none", "0", "standard", ["ks", "theme"], [], True]
         argv = self.wz.install()
         self.assertIsNotNone(argv)
-        self.assertIn("--skip-software", argv)
-        self.assertIn("--skip-klipperscreen", argv)
+        self.assertIn("--skip-software", argv)                    # этап ПО снят
+        self.assertNotIn("--skip-klipperscreen", argv)            # KlipperScreen всё равно ставится
+        self.assertNotIn("--skip-theme", argv)
         items = self.fb.calls[4][1][2]                         # экран «Этапы установки»
         self.assertEqual([t for t, _, _ in items], ["software", "ks", "flash", "config", "button", "theme"])
         self.assertEqual([on for _, _, on in items], [True] * 6)
         self.assertEqual(items[1][1], "KlipperScreen (сенсорный экран)")
-        self.fb._answers = ["octopus-pro-h723", "none", "0", "standard", ["software", "ks", "theme"], [], True]
-        self.wz.install()
         summary = next(c for c in reversed(self.fb.calls) if c[0] == "msgbox" and "Эквивалент в терминале" in c[1][1])
-        self.assertIn("KlipperScreen (сенсорный экран)", summary[1][1])
+        self.assertIn("Этапы установки: KlipperScreen (сенсорный экран), Темы", summary[1][1])
+        self.fb._answers = ["octopus-pro-h723", "none", "0", "standard", ["software", "flash", "theme"], [], True]
+        argv = self.wz.install()
+        self.assertIn("--skip-klipperscreen", argv)               # снят сам флажок KlipperScreen
 
     def test_cancel_at_first_screen(self):
         self.fb._answers = [None]

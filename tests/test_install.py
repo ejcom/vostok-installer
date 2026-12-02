@@ -998,15 +998,35 @@ class TestRunPipeline(Base):
 
     def test_skip_flags(self):
         rc, order, _ = self.run_pipeline(["-y", "--skip-software", "--skip-flash", "--skip-button", "--skip-theme"])
-        self.assertEqual(order, ["stage_preflight", "tools00", "choose_heads_flash", "choose_alps_flash", "print_plan",
-                                 "stage_start_klipper", "print_summary"])
+        # KlipperScreen - отдельный этап: --skip-software его не пропускает (на готовом принтере ставят
+        # только KlipperScreen и темы; живой прогон 2026-12-02)
+        self.assertEqual(order, ["stage_preflight", "stage_klipperscreen", "tools00", "choose_heads_flash",
+                                 "choose_alps_flash", "print_plan", "stage_start_klipper", "print_summary"])
         self.assertIn("Прошивка пропущена (--skip-flash): serial/UUID для printer.cfg неизвестны, впишите [mcu ...] вручную",
                       self.out.getvalue())
-        self.assertNotIn("stage_klipperscreen", order)             # KlipperScreen входит в этап ПО
         rc, order, _ = self.run_pipeline(["-y", "--skip-config"])
         self.assertNotIn("stage_config", order)
         self.assertIn("stage_flash", order)
         self.assertIn("stage_klipperscreen", order)
+
+    def test_skip_klipperscreen_flag(self):
+        """--skip-klipperscreen - единственный способ пропустить этап: настоящий stage_klipperscreen
+        печатает «пропущен» и ничего не запускает (прочие этапы подменены)."""
+        o = install.parse_args(["-y", "--skip-software", "--skip-flash", "--skip-klipperscreen"], self.env, REG)
+        c = InstallContext(o, self.env, REG, self.runner)
+        hw = Hardware(REG, main_board="octopus-pro-h723", heads="none", mode="usb")
+        with contextlib.ExitStack() as st:
+            for n in self.STAGES:
+                st.enter_context(mock.patch.object(install, n))
+            for p in (mock.patch.object(EnvChecks, "check_tools"), mock.patch.object(EnvChecks, "check_hw_requirements"),
+                      mock.patch.object(install, "choose_heads_flash"), mock.patch.object(install, "choose_alps_flash"),
+                      mock.patch.object(install.HardwareDetector, "detect", return_value=hw),
+                      mock.patch.object(install.os, "geteuid", return_value=1000)):
+                st.enter_context(p)
+            rc = install.run(c)
+        self.assertEqual((rc, c.finish_rc), (0, 0))
+        self.assertIn("KlipperScreen пропущен (--skip-klipperscreen)", self.out.getvalue())
+        self.assertEqual(self.runner.called("git", "clone", self.env.klipperscreen_repo_url), 0)
 
     def test_check_can_flow_and_root(self):
         o = install.parse_args(["--check-can", "-y"], self.env, REG)

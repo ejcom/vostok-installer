@@ -118,8 +118,7 @@ class Wizard:
             return None
         for key in args.stages:
             args.stages[key] = key in ans
-        # KlipperScreen ставится этапом ПО: снят этап - снят и флажок
-        args.stages["ks"] = args.stages["ks"] and args.stages["software"]
+        # KlipperScreen - отдельный этап: флажок действует и при снятом этапе ПО (готовый принтер)
         ans = self.app.checklist("wz.opts", [
             ("dry", "wz.opt.dry", False), ("reflash", "wz.opt.reflash", False),
             ("upgrade", "wz.opt.upgrade", False)])

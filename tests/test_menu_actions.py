@@ -65,6 +65,7 @@ class TestArgvBuilders(unittest.TestCase):
         base = InstallArgs(main="octopus-pro-h723", heads="v2", alps="1", heads_flash="dfu", alps_flash="dfu")
         main = flash_only_args("main", base).argv()
         for flag in ("--skip-software", "--skip-config", "--skip-button", "--skip-theme",
+                     "--skip-klipperscreen",                                  # перепрошивка KlipperScreen не ставит
                      "--skip-board", "alps", "heads", "--reflash", "--main"):
             self.assertIn(flag, main)
         self.assertNotIn("--skip-flash", main)

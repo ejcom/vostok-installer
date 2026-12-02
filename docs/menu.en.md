@@ -70,10 +70,10 @@ hardware. `--dry-run`, `--reflash` and `--upgrade` are checkboxes under «Extras
 passes `-y`: after a flashing failure the installer shows the retry menu instead of silently
 skipping the board.
 
-The “KlipperScreen (touchscreen)” checkbox installs KlipperScreen with its stock script (X11, a
-standalone service, a few minutes); its theme is the “Themes” stage. Untick it on a printer without
-a touchscreen. KlipperScreen belongs to the stage “Packages and KIAUH/Klipper/Moonraker/Fluidd”:
-with that stage off it is not installed either.
+The “KlipperScreen (touchscreen)” checkbox is a separate stage: it installs KlipperScreen with its
+stock script (X11, a standalone service, a few minutes); its theme is the “Themes” stage. To add
+KlipperScreen to a finished printer, tick just these two and untick the rest. Untick it on a printer
+without a touchscreen.
 
 ![Wizard: main board choice](img/menu/en/wizard-main.png)
 
@@ -84,7 +84,7 @@ with that stage off it is not installed either.
 ![Wizard: summary with the equivalent command](img/menu/en/wizard-summary.png)
 
 «Reflash a board» assembles the same `install_vostok.sh` flags: «main board only» is
-`--skip-software --skip-config --skip-button --skip-theme --skip-board alps --skip-board heads
+`--skip-software --skip-config --skip-button --skip-theme --skip-klipperscreen --skip-board alps --skip-board heads
 --reflash`; the summary reminds you that Klipper is stopped during flashing.
 
 ![«Reflash a board»](img/menu/en/reflash.png)

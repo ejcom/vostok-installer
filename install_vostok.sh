@@ -5,7 +5,7 @@
 # Что делает (каждый этап можно повторять, готовое пропускается):
 #   1. пакеты (apt);
 #   2. KIAUH, форк Klipper dmbutyugin/klipper (generic-cartesian), Moonraker, Fluidd,
-#      расширение gcode_shell_command, katapult; затем KlipperScreen для сенсорного экрана
+#      расширение gcode_shell_command, katapult; отдельный этап - KlipperScreen для сенсорного экрана
 #      (репозиторий и его штатный скрипт установки без вопросов; --skip-klipperscreen);
 #   3. определяет подключённые MCU, спрашивает про отсутствующее (платы голов, ALPS) и показывает план;
 #   4. при наличии плат голов настраивает CAN-интерфейс can0 (1 Мбит, txqueuelen 128);

@@ -494,6 +494,11 @@ $ install_vostok.sh --dry-run --main h723 --heads none --alps 0 -y --skip-softwa
   [ок]   память (ОЗУ + swap): <N> МБ
   [ок]   python3 <версия>
 
+== KlipperScreen (сенсорный экран) ==
+[dry-run] git clone https://github.com/KlipperScreen/KlipperScreen <CASE>/home/KlipperScreen
+Штатный скрипт KlipperScreen: X11 и отдельная служба, без NetworkManager (несколько минут).
+[dry-run] bash <CASE>/home/KlipperScreen/scripts/KlipperScreen-install.sh
+
 == Инструменты ==
   [ок]   python3
   [ок]   git
@@ -574,6 +579,8 @@ serial: /dev/serial/by-id/usb-Klipper_stm32h723xx_DRYRUN-if00
 
 == Тема K3D VOSTOK в Fluidd ==
 [dry-run] <INSTALL>/install_fluidd_theme.sh -y
+[dry-run] <INSTALL>/install_klipperscreen_theme.sh -y
+[dry-run] systemctl restart KlipperScreen
 
 Что осталось сделать вручную:
   1. Вписать пины в сгенерированный electronics_octopus_pro_v1.1_h723_7x5160.cfg (поиск: ЗАПОЛНИТЕ), сверить блоки с пометкой СВЕРЬТЕ, проверить параметры моторов и драйверов, затем перезапустить Klipper.
@@ -1407,6 +1414,11 @@ $ install_vostok.sh --dry-run --main h723 --heads none --alps 0 -y --skip-softwa
   [ок]   место на диске: 99000 МБ
   [ок]   память (ОЗУ + swap): <N> МБ
   [ок]   python3 <версия>
+
+== KlipperScreen (сенсорный экран) ==
+[dry-run] git clone https://github.com/KlipperScreen/KlipperScreen <CASE>/home/KlipperScreen
+Штатный скрипт KlipperScreen: X11 и отдельная служба, без NetworkManager (несколько минут).
+[dry-run] bash <CASE>/home/KlipperScreen/scripts/KlipperScreen-install.sh
 
 == Инструменты ==
   [ок]   python3

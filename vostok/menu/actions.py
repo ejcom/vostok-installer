@@ -205,7 +205,7 @@ class InstallArgs:
     reflash: bool = False
     upgrade: bool = False
     skip_boards: List[str] = field(default_factory=list)   # alps|alps0|alps1|main|heads
-    # ks = установка KlipperScreen (входит в этап ПО: без software не ставится)
+    # ks = установка KlipperScreen (отдельный этап: ставится и при снятом этапе ПО)
     stages: Dict[str, bool] = field(default_factory=lambda: {"software": True, "ks": True, "flash": True,
                                                              "config": True, "button": True, "theme": True})
 
@@ -262,7 +262,7 @@ def flash_only_args(which: str, base: InstallArgs) -> InstallArgs:
                        heads_flash=base.heads_flash or ("dfu" if which in ("heads", "all") and real_heads else ""),
                        main_flash=base.main_flash,
                        dry_run=base.dry_run, reflash=True, skip_boards=skips,
-                       stages={"software": False, "flash": True, "config": False, "button": False,
+                       stages={"software": False, "ks": False, "flash": True, "config": False, "button": False,
                                "theme": False})
 
 

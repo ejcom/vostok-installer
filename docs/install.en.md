@@ -24,7 +24,7 @@ Keep the installer directory in place: the update button runs the scripts from i
 ## What the installer does
 
 1. Checks and packages (`apt`: git, dfu-util, gcc-arm-none-eabi, python3-serial, etc.).
-2. KIAUH → Klipper (`dmbutyugin/klipper` fork, `generic-cartesian` branch), Moonraker, Fluidd; the `gcode_shell_command` extension; katapult. If `~/klipper` exists but is not the fork, it offers to switch it. Then **KlipperScreen** for the touchscreen (the default; opt out with `--skip-klipperscreen`): the repository and its own install script run without questions — X11, a standalone service, NetworkManager left alone; it takes a few minutes (X11 and build packages, the Python environment). An already installed KlipperScreen is left alone. If it fails, you get a warning and the installation goes on. What the script changes on the system: [If something does not work](troubleshooting.en.md#klipperscreen-did-not-install).
+2. KIAUH → Klipper (`dmbutyugin/klipper` fork, `generic-cartesian` branch), Moonraker, Fluidd; the `gcode_shell_command` extension; katapult. If `~/klipper` exists but is not the fork, it offers to switch it. Then a separate stage — **KlipperScreen** for the touchscreen (the default; opt out with `--skip-klipperscreen`; `--skip-software` does not skip it — that is how KlipperScreen is added to a finished printer): the repository and its own install script run without questions — X11, a standalone service, NetworkManager left alone; it takes a few minutes (X11 and build packages, the Python environment). An already installed KlipperScreen is left alone. If it fails, you get a warning and the installation goes on. What the script changes on the system: [If something does not work](troubleshooting.en.md#klipperscreen-did-not-install).
 3. Detects the boards (`/dev/serial/by-id`, DFU mode, USB-CAN bridge), asks about what cannot be detected (mainboard, toolhead boards, number of ALPS) and shows the plan. If several registry boards share the detected chip (for example H723 on the Octopus Pro, Manta M8P v2.0 and Spider v3), it asks which one you have; the default is the board from the previous `devices.tsv`, otherwise the one verified on hardware; with `-y` and no `devices.tsv` entry the installer stops here and requires `--main <id>`. For boards without a USB-CAN bridge combined with CAN toolhead boards the installer refuses before flashing (use `--heads none`); for boards not verified on hardware the plan carries a warning.
 4. With toolhead boards, configures `can0` (`/etc/network/interfaces.d/can0`, 1 Mbit, `txqueuelen 128`).
 5. Flashes the boards one by one and tells you what to do by hand at each step:
@@ -68,8 +68,8 @@ Do by hand afterwards: check `electronics_*.cfg` against your wiring (for a gene
 | `--electronics FILE` | a specific `electronics_*.cfg` |
 | `--only-detect` | only detect boards and show the plan |
 | `--dry-run` | show steps and commands, change nothing |
-| `--skip-software` / `--skip-flash` / `--skip-config` / `--skip-button` / `--skip-theme` | skip a stage (`--skip-software` skips KlipperScreen too) |
-| `--skip-klipperscreen` | do not install KlipperScreen (the touchscreen); the theme is still installed for an existing KlipperScreen. The KlipperScreen directory is the `KS_DIR` variable (`~/KlipperScreen` by default) |
+| `--skip-software` / `--skip-flash` / `--skip-config` / `--skip-button` / `--skip-theme` | skip a stage |
+| `--skip-klipperscreen` | do not install KlipperScreen (the touchscreen) — it is a separate stage, `--skip-software` does not skip it; the theme is still installed for an existing KlipperScreen. The KlipperScreen directory is the `KS_DIR` variable (`~/KlipperScreen` by default) |
 | `--skip-board BOARD` | do not flash an already flashed board: `alps`, `alps0`, `alps1`, `main` or `heads` (repeatable) |
 | `--reflash` | do not offer to skip, flash every board again |
 | `--upgrade` | `apt upgrade` before installing |

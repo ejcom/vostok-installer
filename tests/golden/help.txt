@@ -200,8 +200,9 @@ $ install_vostok.sh --help
   --reference ФАЙЛ|none эталон пинов и параметров для сгенерированного конфига: по умолчанию ваш текущий
                         electronics-файл, при чистой установке стоковый main (H723); none - без эталона
   --modules ИМЕНА       дополнительные модули без вопроса: chamber_heater, all или none
-  --skip-software       не ставить пакеты/KIAUH/Klipper/Moonraker/Fluidd/KlipperScreen (уже стоят)
+  --skip-software       не ставить пакеты/KIAUH/Klipper/Moonraker/Fluidd (уже стоят)
   --skip-klipperscreen  не ставить KlipperScreen (сенсорный экран): репозиторий и его штатный скрипт установки
+                        (отдельный этап, --skip-software его не пропускает)
   --skip-flash          не прошивать MCU
   --skip-config         не трогать конфиг принтера
   --skip-button         не ставить кнопку обновления в Fluidd
@@ -251,8 +252,9 @@ $ install_vostok.sh --no-such-option
   --reference ФАЙЛ|none эталон пинов и параметров для сгенерированного конфига: по умолчанию ваш текущий
                         electronics-файл, при чистой установке стоковый main (H723); none - без эталона
   --modules ИМЕНА       дополнительные модули без вопроса: chamber_heater, all или none
-  --skip-software       не ставить пакеты/KIAUH/Klipper/Moonraker/Fluidd/KlipperScreen (уже стоят)
+  --skip-software       не ставить пакеты/KIAUH/Klipper/Moonraker/Fluidd (уже стоят)
   --skip-klipperscreen  не ставить KlipperScreen (сенсорный экран): репозиторий и его штатный скрипт установки
+                        (отдельный этап, --skip-software его не пропускает)
   --skip-flash          не прошивать MCU
   --skip-config         не трогать конфиг принтера
   --skip-button         не ставить кнопку обновления в Fluidd

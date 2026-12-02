@@ -24,7 +24,7 @@ cd vostok-installer
 ## Что делает установщик
 
 1. Проверки и пакеты (`apt`: git, dfu-util, gcc-arm-none-eabi, python3-serial и др.).
-2. KIAUH → Klipper (форк `dmbutyugin/klipper`, ветка `generic-cartesian`), Moonraker, Fluidd; расширение `gcode_shell_command`; katapult. Если `~/klipper` уже есть, но не форк, предложит переключить. Затем **KlipperScreen** для сенсорного экрана (по умолчанию; отказ — `--skip-klipperscreen`): репозиторий и его штатный скрипт установки без вопросов — X11, отдельная служба, без NetworkManager; это несколько минут (пакеты X11 и сборки, окружение Python). Уже установленный KlipperScreen не трогает. Не получилось — предупреждение, установка продолжается. Что скрипт меняет в системе: [Если что-то не работает](troubleshooting.md#klipperscreen-не-установился).
+2. KIAUH → Klipper (форк `dmbutyugin/klipper`, ветка `generic-cartesian`), Moonraker, Fluidd; расширение `gcode_shell_command`; katapult. Если `~/klipper` уже есть, но не форк, предложит переключить. Затем отдельный этап — **KlipperScreen** для сенсорного экрана (по умолчанию; отказ — `--skip-klipperscreen`; `--skip-software` его не пропускает, так KlipperScreen добавляют на готовый принтер): репозиторий и его штатный скрипт установки без вопросов — X11, отдельная служба, без NetworkManager; это несколько минут (пакеты X11 и сборки, окружение Python). Уже установленный KlipperScreen не трогает. Не получилось — предупреждение, установка продолжается. Что скрипт меняет в системе: [Если что-то не работает](troubleshooting.md#klipperscreen-не-установился).
 3. Определяет платы (`/dev/serial/by-id`, режим DFU, мост USB-CAN), спрашивает о том, что определить нельзя (главная плата, платы голов, число ALPS), показывает план. Если на найденном чипе несколько плат реестра (например, H723 у Octopus Pro, Manta M8P v2.0 и Spider v3), спрашивает, какая стоит; по умолчанию предлагается плата из прошлого `devices.tsv`, иначе проверенная на железе; с `-y` без записи в `devices.tsv` установщик в этом случае останавливается и требует `--main <id>`. Для плат без USB-CAN моста вместе с платами голов по CAN установщик отказывает до прошивки (нужен `--heads none`); для плат, не проверенных на железе, план содержит предупреждение.
 4. Если есть платы голов — спрашивает, как их прошивать (`--heads-flash`), и настраивает `can0` (`/etc/network/interfaces.d/can0`, 1 Мбит, `txqueuelen 128`).
 5. Прошивает платы по очереди и на каждом шаге говорит, что сделать руками:
@@ -68,8 +68,8 @@ cd vostok-installer
 | `--electronics ФАЙЛ` | конкретный `electronics_*.cfg` |
 | `--only-detect` | только определить платы и показать план |
 | `--dry-run` | показать шаги и команды, ничего не менять |
-| `--skip-software` / `--skip-flash` / `--skip-config` / `--skip-button` / `--skip-theme` | пропустить этап (`--skip-software` не ставит и KlipperScreen) |
-| `--skip-klipperscreen` | не ставить KlipperScreen (сенсорный экран); тема уже установленного KlipperScreen всё равно ставится. Каталог KlipperScreen — переменная `KS_DIR` (по умолчанию `~/KlipperScreen`) |
+| `--skip-software` / `--skip-flash` / `--skip-config` / `--skip-button` / `--skip-theme` | пропустить этап |
+| `--skip-klipperscreen` | не ставить KlipperScreen (сенсорный экран) — это отдельный этап, `--skip-software` его не пропускает; тема уже установленного KlipperScreen всё равно ставится. Каталог KlipperScreen — переменная `KS_DIR` (по умолчанию `~/KlipperScreen`) |
 | `--skip-board ПЛАТА` | не прошивать уже прошитую плату: `alps`, `alps0`, `alps1`, `main` или `heads` (можно повторять) |
 | `--reflash` | не предлагать пропуск, прошить все платы заново |
 | `--upgrade` | `apt upgrade` перед установкой |

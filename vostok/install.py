@@ -49,8 +49,9 @@ USAGE = """\
   --reference ФАЙЛ|none эталон пинов и параметров для сгенерированного конфига: по умолчанию ваш текущий
                         electronics-файл, при чистой установке стоковый main (H723); none - без эталона
   --modules ИМЕНА       дополнительные модули без вопроса: chamber_heater, all или none
-  --skip-software       не ставить пакеты/KIAUH/Klipper/Moonraker/Fluidd/KlipperScreen (уже стоят)
+  --skip-software       не ставить пакеты/KIAUH/Klipper/Moonraker/Fluidd (уже стоят)
   --skip-klipperscreen  не ставить KlipperScreen (сенсорный экран): репозиторий и его штатный скрипт установки
+                        (отдельный этап, --skip-software его не пропускает)
   --skip-flash          не прошивать MCU
   --skip-config         не трогать конфиг принтера
   --skip-button         не ставить кнопку обновления в Fluidd
@@ -1006,14 +1007,15 @@ def run(ctx: InstallContext) -> int:
         stack.enter_context(ctx.runner.sudo_keepalive(enabled=not o.only_detect))
 
         need_flash = not o.skip_flash
-        if not o.skip_software and not o.only_detect:
+        soft = not o.skip_software and not o.only_detect       # этап ПО: пакеты, KIAUH, katapult
+        if soft:
             stage_packages(env, o, ctx.runner)
             ctx.software.stage_software()
-            if not ctx.software.stage_klipperscreen():
-                ctx.finish_rc = 1
-            ctx.checks.check_tools(need_flash, True)
-        else:
-            ctx.checks.check_tools(need_flash, False)
+        # KlipperScreen - отдельный этап, не часть этапа ПО: его ставят и на готовом принтере
+        # (--skip-software), отметив в мастере только KlipperScreen и «Темы» (живой прогон 2026-12-02)
+        if not o.only_detect and not ctx.software.stage_klipperscreen():
+            ctx.finish_rc = 1
+        ctx.checks.check_tools(need_flash, soft)
 
         ctx.set_hardware(HardwareDetector(o.conf, env.conf_env, ctx.reg, ctx.runner).detect())
         ctx.res.alps_expected = read_alps_expected(ctx)
