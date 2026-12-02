@@ -4,6 +4,14 @@
 
 The current version is stored in the `VERSION` file (`-V`/`--version` in every script). Description: [README.en.md](README.en.md).
 
+## 1.11 — 2026-12-02
+
+ALPS flashing in one DFU session and protection against dfu-util hangs.
+
+- The ALPS flashing method is now a choice — `--alps-flash dfu|katapult`, the default being **dfu**: katapult and Klipper in one DFU session (like the mainboard and the toolhead boards). One DFU entry per sensor, no `make flash`, no `flashtool.py`, no double RESET. The previous method (`katapult`) remains available; the method screen was added to the menu wizards (install and "Reflash a board"). Not yet tried on hardware for the ALPS — the install plan carries a warning until it is.
+- dfu-util and `flashtool.py` now run under `timeout -k` (120 and 300 seconds): a hung board or USB port no longer stops the installation forever — a message ("move the cable to another port/hub") and the retry menu appear. dfu-util 0.9 itself has no timeouts; in practice the hang was seen on a direct xHCI port of an Orange Pi (vendor kernel), while through a hub on EHCI it never happened. The ALPS katapult is now written with the same dfu-util command `make flash` used to run, but directly — otherwise the timeout could not be inserted. The sudo password is still asked once (the wrapper does not take the terminal away from sudo).
+- The `dfu-util -l` state probes and the chip UID read over DFU are bounded as well; the Runner now also bounds its wait for command output — it used to wait forever if an orphaned grandchild kept the pipe open. On Ctrl+C the process group gets TERM — no more orphaned dfu-util processes holding the USB device.
+
 ## 1.10 — 2026-12-01
 
 Full-screen installer menu: `./vostok_menu.sh` (or `python3 -m vostok menu`) — sections «Install & configurator», «Firmware & update», «Themes & services», «Info & diagnostics» in the `orangepi-config` style: nested lists with a status column, «Back»/«Exit», and a return to the menu after each action. Dialogs are drawn by `whiptail` (fallback: `dialog`).

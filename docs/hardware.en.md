@@ -16,7 +16,7 @@
   - **"on the bench"** (the default): katapult and Klipper together over DFU via USB, without 24 V or CAN; `canbus_uuid` is computed from the chip UID and verified after assembly with `install_vostok.sh --check-can`;
   - **in an assembled printer**: katapult over DFU, Klipper over CAN (24 V and CAN cables required).
 - **Without CAN toolhead boards** (with a passive Fly miniAB toolhead board wired directly to the Octopus) the Octopus works over plain USB.
-- ALPS (STM32F072) are flashed over USB: katapult via DFU, then Klipper.
+- ALPS (STM32F072) are flashed over USB: katapult and Klipper in a single DFU session (the default since 1.11); `--alps-flash katapult` — as before: katapult over DFU, then Klipper through katapult.
 
 ## Mainboards
 
@@ -45,7 +45,7 @@ Board parameters live in the `boards/*.board` registry (`./install_vostok.sh --l
 
 Katapult is always written over DFU at 0x08000000 on every board. USB is PA11/PA12 on all boards.
 
-> ⚠️ **Verified on hardware:** Octopus Pro v1.1 H723, Manta M8P v2.0 (CB1 and CB2), toolhead boards Fysetc H36 v1.3 / v2 and BTT EBB36/EBB42, ALPS; the USB→CAN bridge, flashing the toolheads "on the bench" and over CAN, `--check-can`. **The other boards** (Octopus Pro F446 and F429, Manta M8P v1.0 / v1.1, Spider v3.0 H723 / F446, Spider v2.x, FLY-C8, and since 1.7 also the non-Pro Octopus F446 / F429, Octopus Max EZ, Kraken, LDO Leviathan v1.2, FLY Super8 / Super8 Pro, MKS Monster8 V2 and the EBB36/42 v1.0, EBB Gen2 and SHT36 v2 toolhead boards) are set up from the manufacturers' documentation and have not been tried on hardware: check the board, crystal and DFU procedure, do the first flash with no heaters or motors connected, and report problems to the developer. Details: [tested.en.md](tested.en.md).
+> ⚠️ **Verified on hardware:** Octopus Pro v1.1 H723, Manta M8P v2.0 (CB1 and CB2), toolhead boards Fysetc H36 v1.3 / v2 and BTT EBB36/EBB42, ALPS; the USB→CAN bridge, flashing the toolheads "on the bench" and over CAN, `--check-can`. Flashing the ALPS in a single DFU session was added in 1.11 and has not been tried on hardware yet. **The other boards** (Octopus Pro F446 and F429, Manta M8P v1.0 / v1.1, Spider v3.0 H723 / F446, Spider v2.x, FLY-C8, and since 1.7 also the non-Pro Octopus F446 / F429, Octopus Max EZ, Kraken, LDO Leviathan v1.2, FLY Super8 / Super8 Pro, MKS Monster8 V2 and the EBB36/42 v1.0, EBB Gen2 and SHT36 v2 toolhead boards) are set up from the manufacturers' documentation and have not been tried on hardware: check the board, crystal and DFU procedure, do the first flash with no heaters or motors connected, and report problems to the developer. Details: [tested.en.md](tested.en.md).
 - **M8P v1.0 and Spider v2.x have no USB-CAN bridge**: CAN toolhead boards are not supported with them and the installer refuses (use `--heads none`).
 - **Octopus Pro F429** is v1.0 only; v1.1 has a different pinout and chip (H723), use `octopus-pro-h723` for it.
 - **FLY-C8**: DIP switches 1 and 2 route the internal USB to the ARM part of the board, 3 and 4 route it to the Type-C connector; flashing is done over DFU via USB.

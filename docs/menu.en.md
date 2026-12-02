@@ -61,7 +61,8 @@ from his repository [vostok_configuration](https://github.com/dmitry-sorkin/vost
 
 ## Install wizard
 
-Screens: main board → toolhead boards → ALPS → toolhead flashing way (dfu/can) and main board
+Screens: main board → toolhead boards → ALPS → ALPS flashing way (with sensors) → toolhead flashing
+way (dfu/can) and main board
 way (dfu/katapult) → config source → stages (checklist, everything on by default) → summary with
 the equivalent command line. Every choice has an «ask during the run» item: the flag is not
 passed and the installer asks itself (also in a dialog window). Defaults come from the detected

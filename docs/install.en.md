@@ -28,7 +28,7 @@ Keep the installer directory in place: the update button runs the scripts from i
 3. Detects the boards (`/dev/serial/by-id`, DFU mode, USB-CAN bridge), asks about what cannot be detected (mainboard, toolhead boards, number of ALPS) and shows the plan. If several registry boards share the detected chip (for example H723 on the Octopus Pro, Manta M8P v2.0 and Spider v3), it asks which one you have; the default is the board from the previous `devices.tsv`, otherwise the one verified on hardware; with `-y` and no `devices.tsv` entry the installer stops here and requires `--main <id>`. For boards without a USB-CAN bridge combined with CAN toolhead boards the installer refuses before flashing (use `--heads none`); for boards not verified on hardware the plan carries a warning.
 4. With toolhead boards, configures `can0` (`/etc/network/interfaces.d/can0`, 1 Mbit, `txqueuelen 128`).
 5. Flashes the boards one by one and tells you what to do by hand at each step:
-   - **ALPS**: BOOT + RESET → DFU → katapult → Klipper;
+   - **ALPS** — method of your choice (`--alps-flash`): **`dfu` — katapult and Klipper in a single DFU session (the default, also with `-y`)**: BOOT + RESET → DFU → katapult and Klipper are written back to back with no reboots and no `flashtool.py`; one DFU entry per sensor is enough. **`katapult`** — katapult over DFU, then Klipper through katapult (after katapult press RESET twice quickly; if katapult is already on the board, answer `s` at the DFU prompt);
    - **toolhead boards** — method of your choice (`--heads-flash`):
      - **`dfu` — "on the bench" (the default, also with `-y`)**: one board at a time, connected over USB only, BOOT0/BOOT + RESET → DFU → katapult and Klipper in a single session. No 24 V and no CAN needed, so every board can be flashed before it goes into the printer. The `canbus_uuid` cannot be queried without a bus, so the installer reads the chip UID over DFU and computes `canbus_uuid` with the same algorithm as the firmware; the bridge UUID is computed from the Octopus USB serial. These values go to `printer.cfg` and `devices.tsv` but are **not verified on the bus**: after installing the electronics in the printer, apply 24 V and run `./install_vostok.sh --check-can` (see below). If the UID could not be read, `printer.cfg` keeps `ЗАПОЛНИТЕ`;
      - **`can` — for an assembled printer**: BOOT0/BOOT + RESET → DFU → katapult, then Klipper over CAN, verified with `canbus_query.py`. **A 24 V supply and CAN connections of the toolhead boards and the Octopus are required** — the installer warns about this before flashing starts;
@@ -55,6 +55,7 @@ Do by hand afterwards: check `electronics_*.cfg` against your wiring (for a gene
 | `--list-boards` | print the registry boards (id, chip, USB-CAN bridge, verified on hardware) and exit |
 | `--heads none\|v1.3\|v2\|ebb42` | toolhead boards (`--h36` is the old name); the id and aliases of registry toolhead boards (`ROLE=head`) are also accepted, but heads without an electronics template (`ebb36-v1.0`, `ebb-gen2`, `sht36-v2`) are rejected with an error, see [hardware.en.md](hardware.en.md#toolhead-boards) |
 | `--heads-flash dfu\|can` | how to flash toolhead boards: `dfu` — "on the bench", katapult and Klipper over USB without 24 V or CAN (the default, also with `-y`); `can` — katapult over DFU, Klipper over CAN (24 V and CAN cables required) |
+| `--alps-flash dfu\|katapult` | how to flash the ALPS sensors: `dfu` — katapult and Klipper together over DFU (the default, also with `-y`); `katapult` — katapult over DFU, then Klipper through katapult |
 | `--check-can` | after installing the electronics in the printer: read `canbus_uuid` from the CAN bus (24 V required), compare with the computed values, fix `devices.tsv` and `printer.cfg`, restart Klipper; flashes nothing |
 | `--alps 0\|1\|2` | number of ALPS |
 | `--config-source standard\|user\|generate\|skip` | config source: repository root, `user_configs/`, generate your own (blank template + presets of the detected boards + driver wizard) or skip editing (only add missing `[mcu …]` sections to an existing `printer.cfg`) |
@@ -69,7 +70,7 @@ Do by hand afterwards: check `electronics_*.cfg` against your wiring (for a gene
 | `--skip-board BOARD` | do not flash an already flashed board: `alps`, `alps0`, `alps1`, `main` or `heads` (repeatable) |
 | `--reflash` | do not offer to skip, flash every board again |
 | `--upgrade` | `apt upgrade` before installing |
-| `-V`, `--version` | print the installer version (current: 1.3, file `VERSION`) |
+| `-V`, `--version` | print the installer version (current: 1.11, file `VERSION`) |
 | `-y` | no questions where a default exists (hardware steps still wait for Enter) |
 
 Log: `~/printer_data/logs/vostok_install.log`. The installation is repeatable: finished stages are skipped.
