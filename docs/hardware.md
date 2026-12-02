@@ -59,7 +59,7 @@ Katapult у всех плат пишется по DFU с 0x08000000. USB у вс
 - **Отказано в реестре:** MKS SKIPR (встроенный хост RK3328, MCU связан с ним по UART, USB-прошивка не штатна, мост не подтверждён, драйверов не больше 6) и Fysetc Spider King407 (данных мало, второго источника нет).
 - **Пины и конфигуратор.** Стокового `electronics_*.cfg` для новых плат нет: конфигуратор генерирует шаблон без пинов (`--config-source generate`) или берёт ваш файл из `user_configs/` (`--config-source user`); пресеты пинов есть у Octopus Pro (H723 — по гайду; F446/F429 — `octopus_pro_v1.0`), Manta M8P v1.0 / v1.1 / v2.0 и (с 1.8) Spider v2.x, Kraken, Octopus Max EZ, MKS Monster8 V2, FLY-C8, FLY Super8 и Spider v3.0 F446 (`templates/boards/main/`, не проверены на железе); у Spider v3.0 H723, LDO Leviathan и Super8 Pro пресета нет (см. [CONFIGURATOR.md](../CONFIGURATOR.md)).
 
-Как добавить свою плату: [build-configs.md](build-configs.md#как-добавить-плату).
+Как добавить свою плату: [build-configs.md](build-configs.md#как-добавить-свою-плату).
 
 ## Платы голов
 

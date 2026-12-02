@@ -4,6 +4,31 @@
 
 The current version is stored in the `VERSION` file (`-V`/`--version` in every script). Description: [README.en.md](README.en.md).
 
+## 1.14 — 2026-12-02
+
+Your own boards: the registry is ready for contributions and survives a broken file.
+
+- The “How to add your own board” section in [build-configs.en.md](docs/build-configs.en.md) is
+  rewritten for community contributions: the PR path (a `boards/<id>.board` file, build configs,
+  a pin preset, a pinout image), the rules (`CFG` equals the id; aliases must not collide with
+  taken ones — `h723`, `f446`, `f429` and the aliases of existing boards; `VERIFIED="no"` until
+  verified on hardware), what `tools/gen_configs.py` needs (Klipper and katapult checkouts, `make`,
+  plus `arm-none-eabi-gcc` for `--build`), and what the tests before a PR will require (the
+  toolhead list in `test_head_values_from_registry`, the `NO_PINOUT` whitelist, re-shooting the
+  `boards` golden, translating a custom `DFU_HINT` in `prompt_tr.py`). The `PINOUT` and
+  `PINOUT_NOTE` fields are added to the field table.
+- A broken board file (a `.board` with a typo or a missing required field — for example, from a
+  foreign PR) no longer crashes the installer: `--list-boards` and the menu's “Board registry”
+  item print a line with the reason instead of the table row, and a broken board is skipped while
+  waiting for DFU (before: «ОШИБКА: boards: …» and the flashing stopped). The board was already
+  disappearing from the pickers — now the error is at least visible.
+- “Generate your own config” now works for boards whose `CFG` equals the chip (an easy mistake for
+  a contributed board): the file name is built from the id (`electronics_<id with _>_…`), before
+  the generation failed with a reference to the non-existent `--board-name/--board-file` options.
+  The legacy Octopus Pro names (h723/f446) are unchanged.
+- An empty boards directory (a typo in `BOARDS_DIR`): a readable error “в каталоге плат нет ни
+  одной платы … (проверьте BOARDS_DIR)” instead of a bare IndexError.
+
 ## 1.13 — 2026-12-02
 
 The installer installs KlipperScreen and its theme.

@@ -59,7 +59,7 @@ Katapult is always written over DFU at 0x08000000 on every board. USB is PA11/PA
 - **Rejected for the registry:** MKS SKIPR (built-in RK3328 host, the MCU is wired to it over UART, USB firmware is not standard, bridge not confirmed, no more than 6 drivers) and Fysetc Spider King407 (too little data, no second source).
 - **Pins and the configurator.** There is no stock `electronics_*.cfg` for the new boards: the configurator generates a template without pins (`--config-source generate`) or takes your file from `user_configs/` (`--config-source user`); pin presets exist for the Octopus Pro (H723 per the guide; F446/F429 use `octopus_pro_v1.0`) Manta M8P v1.0 / v1.1 / v2.0 and (since 1.8) Spider v2.x, Kraken, Octopus Max EZ, MKS Monster8 V2, FLY-C8, FLY Super8 and Spider v3.0 F446 (`templates/boards/main/`, not verified on hardware); Spider v3.0 H723, LDO Leviathan and Super8 Pro have no preset (see [CONFIGURATOR.en.md](../CONFIGURATOR.en.md)).
 
-How to add your own board: [build-configs.en.md](build-configs.en.md#how-to-add-a-board).
+How to add your own board: [build-configs.en.md](build-configs.en.md#how-to-add-your-own-board).
 
 ## Toolhead boards
 
