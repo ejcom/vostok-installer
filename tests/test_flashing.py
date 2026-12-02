@@ -758,17 +758,20 @@ class TestAlpsJob(Base):
 
     def test_phases_target_and_hint(self):
         fl = Flasher(self.env, self.opts, self.make_hw(alps=2), self.res, REG, self.runner)
+        fl.res.alps_expected = ["AAA", "BBB"]
         for start, strategy in (("dfuall", DfuAll), ("full", KatapultThenKlipper)):
             job = flashing.make_alps_job(fl, 1, start)
             self.assertEqual(job.start_phase, start)
             self.assertIsInstance(job.select(start), strategy)
-            self.assertEqual(job.label, "ALPS правый (T1)")
+            self.assertEqual(job.label, "ALPS правый (T1), в printer.cfg BBB")
             t = job.target
             self.assertEqual((t.chip, t.family, t.bridge, t.kat_mode, t.dfu_how),
                              ("stm32f072xb", "f0", 0, "make", flashing.ALPS_DFU_HINT))
             self.assertEqual(t.klipper_cfg, self.env.configs_dir / "stm32f072xb.config")
             self.assertEqual(t.katapult_cfg, fl.reg.katapult_dir / "stm32f072xb.config")
             self.assertEqual(t.enter_hint, "переведите этот ALPS в режим DFU (BOOT + RESET, затем отпустить BOOT)")
+        fl.res.alps_expected = ["", ""]
+        self.assertEqual(flashing.make_alps_job(fl, 1, "full").label, "ALPS правый (T1)")
         self.assertEqual(flashing.WAY_DFU, "katapult и Klipper сразу по DFU (рекомендуется)")
 
 

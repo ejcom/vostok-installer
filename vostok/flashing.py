@@ -31,7 +31,8 @@ SKIP_ANSWERS = "sSыЫ"      # ответ на запрос DFU: пропуст�
 # способ прошивки ALPS (тексты есть в prompt_tr.EXACT - переводы бесплатны)
 WAY_DFU = "katapult и Klipper сразу по DFU (рекомендуется)"
 WAY_KAT = "katapult по DFU, затем Klipper через katapult"
-ALPS_DFU_VERIFIED = False  # «за один сеанс DFU» для ALPS проверен на железе (снять после прогона)
+ALPS_DFU_VERIFIED = True  # «за один сеанс DFU» для ALPS проверен на железе (2026-12-02, обе платы;
+                          # зависание T1 на первой попытке погашено таймаутом, успех с третьей)
 ALPS_DFU_HINT = "BOOT + RESET, затем отпустите BOOT"   # короткая подсказка для «переведите плату в DFU (…)»
 
 MENU_RETRY = "Повторить"
@@ -700,11 +701,18 @@ def _by_phase(*pairs):
     return lambda phase: table.get(phase, default)
 
 
+def alps_title(res: "Results", hw: Hardware, i: int) -> str:
+    """«ALPS левый (T0)»; когда серийник датчика известен из printer.cfg - «ALPS левый (T0),
+    в printer.cfg 21003E…»: подпись ведёт пользователя при подключении плат в DFU."""
+    s = res.alps_expected[i] if i < len(res.alps_expected) else ""
+    return "ALPS " + hw.alps_side(i) + (", в printer.cfg " + s if s else "")
+
+
 def make_alps_job(fl: Flasher, i: int, start_phase: str) -> FlashJob:
     """ALPS: dfuall - katapult и Klipper за один сеанс DFU (по умолчанию), full - katapult через DFU,
     затем Klipper через katapult."""
     env, hw = fl.env, fl.hw
-    t = Target(label="ALPS " + hw.alps_side(i), chip="stm32f072xb", family="f0",
+    t = Target(label=alps_title(fl.res, hw, i), chip="stm32f072xb", family="f0",
                klipper_cfg=env.configs_dir / "stm32f072xb.config",
                katapult_cfg=fl.reg.katapult_dir / "stm32f072xb.config", kat_mode="make", bridge=0,
                dfu_how=ALPS_DFU_HINT,

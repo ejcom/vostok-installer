@@ -6,6 +6,8 @@
 
 Tested on a real printer (Orange Pi, Debian 11, Octopus Pro H723 and two ALPS, no toolhead boards): a clean software installation through the KIAUH CLI (Klipper fork, Moonraker, Fluidd, katapult), board detection, chip detection in DFU by Option Bytes (STM32F0 and STM32H7), build and flashing of the USB variants (Octopus Pro H723 over USB, ALPS on STM32F072) through katapult, flashing Klipper to the Octopus Pro H723 over DFU without katapult, the Fluidd button, building all configs, writing `printer.cfg`, generating the electronics config for the H723 without toolhead boards, enabling the chamber heater module and the pin-conflict check.
 
+Flashing the ALPS with "katapult and Klipper in one DFU session" (1.11) was verified on hardware on 2026-12-02 (both sensors, plus the Octopus Pro H723 the same way; a dfu-util hang on the second board during the first attempt was stopped by the 120-second timeout and resumed through the retry menu).
+
 Users have verified on hardware the **Manta M8P v2.0** (with CB1 and CB2), **Fysetc H36 v1.3 and v2** and **BTT EBB36** (same firmware as the EBB42, the `ebb42` registry entry): the USB→CAN bridge on the M8P v2.0, flashing toolhead boards "on the bench" (katapult and Klipper in one DFU session) and over CAN, computing `canbus_uuid` from the chip UID, and `install_vostok.sh --check-can` on a live bus.
 
 Tested only in `--dry-run` and on copies of the config directory: generating the electronics config for the other combinations of toolhead boards and drivers (parsing the result as a Klipper config) and adding `[mcu]` sections.

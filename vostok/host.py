@@ -159,6 +159,9 @@ class Results:
     heads_skip: bool = False         # платы голов уже прошиты, этапы katapult/Klipper по CAN пропускаются
     heads_way: str = "dfu"           # dfu (на столе) | can (в собранном принтере)
     alps_way: str = "dfu"            # dfu (katapult и Klipper за один сеанс DFU) | katapult
+    alps_expected: List[str] = field(default_factory=lambda: ["", ""])
+    # serial ALPS из существующего printer.cfg: [mcu alps] -> 0, [mcu alps_t1] -> 1. Только подсказка
+    # и порядок кандидатов; в blocks идёт фактический serial прошитой платы (res.mcu.alps_serial).
     prev_devices: List[Device] = field(default_factory=list)  # devices.tsv прошлого запуска (до перезаписи)
 
     def prev_keys(self, cfg_name: str) -> List[str]:

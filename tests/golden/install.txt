@@ -123,7 +123,6 @@ $ install_vostok.sh --only-detect
 Шаги с железом:
   1. ALPS левый (T0): katapult и Klipper за один сеанс DFU
   2. ALPS правый (T1): katapult и Klipper за один сеанс DFU
-ВНИМАНИЕ: Прошивка ALPS за один сеанс DFU (новое с 1.11) на железе ещё не проверена: если не получится, в меню повтора выберите «katapult по DFU, затем Klipper через katapult» или запустите с --alps-flash katapult
   3. Octopus Pro v1.1 H723: katapult и Klipper по DFU (джампер BOOT0; можно выбрать katapult по DFU + Klipper через katapult), режим: USB
   4. Прошивки собираются из <INSTALL>/configs и <INSTALL>/configs/katapult
 @@@@ CASE install/dry_alps2_v2_can_flash
@@ -185,7 +184,6 @@ KIAUH: install fluidd --install-config
 Шаги с железом:
   1. ALPS левый (T0): katapult и Klipper за один сеанс DFU
   2. ALPS правый (T1): katapult и Klipper за один сеанс DFU
-ВНИМАНИЕ: Прошивка ALPS за один сеанс DFU (новое с 1.11) на железе ещё не проверена: если не получится, в меню повтора выберите «katapult по DFU, затем Klipper через katapult» или запустите с --alps-flash katapult
   3. Fysetc H36 v2 (обе, по очереди): katapult через DFU по USB
   4. Octopus Pro v1.1 H723: katapult и Klipper по DFU (джампер BOOT0; можно выбрать katapult по DFU + Klipper через katapult), режим: USB-CAN мост
   5. Fysetc H36 v2 (обе, по очереди): Klipper по CAN. ВНИМАНИЕ: нужны источник 24 В и подключение плат голов и Octopus по CAN

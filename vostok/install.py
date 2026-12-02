@@ -19,7 +19,7 @@ from . import VostokError, cfgfile, flashing, hardware, ui, update
 from . import configurator as cf
 from .boards import Registry, registry as default_registry
 from .configurator import TODO_MARK, Configurator, Hardware, HardwareDetector, installer_version
-from .flashing import (Flasher, WAY_DFU, WAY_KAT, flash_with_retry, main_dfu_mode_text,
+from .flashing import (Flasher, WAY_DFU, WAY_KAT, alps_title, flash_with_retry, main_dfu_mode_text,
                        main_dfu_short, make_alps_job, make_head_dfu_job, make_head_katapult_job,
                        make_head_klipper_job, make_main_job)
 from .host import EnvChecks, Env, Options, Results, Software, stage_can, stage_packages, stage_preflight, wait_moonraker
@@ -269,10 +269,13 @@ def print_plan(ctx: InstallContext) -> None:
     ui.info("Шаги с железом:")
     n = 1
     for i in range(hw.alps_count):
-        ui.info("  %d. ALPS %s: %s" % (n, hw.alps_side(i),
-                                       "katapult и Klipper за один сеанс DFU" if res.alps_way == "dfu"
-                                       else "katapult через DFU, затем Klipper"))
+        ui.info("  %d. %s: %s" % (n, alps_title(res, hw, i),
+                                  "katapult и Klipper за один сеанс DFU" if res.alps_way == "dfu"
+                                  else "katapult через DFU, затем Klipper"))
         n += 1
+    if hw.alps_count and any(res.alps_expected):
+        ui.info("  Порядок ALPS: первым подключайте датчик ЛЕВОЙ головы (T0), вторым - правой (T1); "
+                "подпись показывает серийник из printer.cfg.")
     if hw.alps_count and res.alps_way == "dfu" and not flashing.ALPS_DFU_VERIFIED:
         ui.warn("Прошивка ALPS за один сеанс DFU (новое с 1.11) на железе ещё не проверена: если не получится, "
                 "в меню повтора выберите «%s» или запустите с --alps-flash katapult" % WAY_KAT)
@@ -300,10 +303,11 @@ def print_plan(ctx: InstallContext) -> None:
 # ------------------------------------------------------------------ прошивка: пропуск уже прошитых плат
 
 def alps_candidates(ctx: InstallContext) -> List[str]:
-    """Serial присутствующих ALPS с Klipper: сначала в порядке прошлого devices.tsv, без занятых."""
+    """Serial присутствующих ALPS с Klipper: сначала в порядке printer.cfg ([mcu alps]/[mcu alps_t1]),
+    затем прошлого devices.tsv, без занятых."""
     env, res = ctx.env, ctx.res
     seen = set(res.mcu.alps_serial)
-    names = list(res.prev_keys("stm32f072xb.config"))
+    names = [s for s in res.alps_expected if s] + list(res.prev_keys("stm32f072xb.config"))
     for f in hardware.byid_find(env.byid_dir, "usb-Klipper_stm32f072xb_*"):
         m = re.match(r"^.*stm32f072xb_(.*)-if00$", f)
         if m:
@@ -317,6 +321,39 @@ def alps_candidates(ctx: InstallContext) -> List[str]:
         seen.add(s)
         out.append(s)
     return out
+
+
+def read_alps_expected(ctx: InstallContext) -> List[str]:
+    """Serial ALPS из существующего printer.cfg: [mcu alps] -> слот 0 (левый/T0), [mcu alps_t1] -> 1.
+    ["", ""], если printer.cfg не vostok-конфиг или секций нет. Только подсказка и порядок кандидатов."""
+    cfg = ctx.env.printer_cfg_dir / "printer.cfg"
+    out = ["", ""]
+    try:
+        if cfgfile.cfg_state(cfg) != "vostok":
+            return out
+        for name, key, val in cfgfile.list_mcus(cfg):
+            if key != "serial":
+                continue
+            s = hardware.serial_from_path(val)
+            if name == "mcu alps":
+                out[0] = s
+            elif name == "mcu alps_t1":
+                out[1] = s
+    except (VostokError, OSError):
+        pass
+    return out
+
+
+def alps_order_changed(ctx: InstallContext) -> bool:
+    """True - прошитые серийники совпадают по составу с printer.cfg, но в другом порядке
+    (датчики подключали не в том порядке). В dry-run (serial «DRYRUN») молчим."""
+    res = ctx.res
+    expected, flashed = res.alps_expected[:2], res.mcu.alps_serial[:2]
+    if len(expected) < 2 or len(flashed) < 2:
+        return False
+    if any(not s or s == "DRYRUN" for s in expected + flashed):
+        return False
+    return set(expected) == set(flashed) and expected != flashed
 
 
 def alps_try_skip(ctx: InstallContext, i: int) -> bool:
@@ -446,7 +483,7 @@ def stage_flash_alps(ctx: InstallContext) -> None:
     hw, fl = ctx.hw, ctx.flasher
     way = ctx.res.alps_way
     for i in range(hw.alps_count):
-        ui.step("ALPS " + hw.alps_side(i))
+        ui.step(alps_title(ctx.res, hw, i))
         if alps_try_skip(ctx, i):
             continue
         _echo("Датчик ALPS подключите USB-кабелем к хосту (другие ALPS можно не отключать).\n"
@@ -456,6 +493,10 @@ def stage_flash_alps(ctx: InstallContext) -> None:
         else:
             ui.info("Способ: katapult через DFU, затем Klipper через katapult. Если katapult уже на плате "
                     "(прошлая попытка), на запросе DFU ответьте s.")
+        expected = ctx.res.alps_expected[i] if i < len(ctx.res.alps_expected) else ""
+        if expected:
+            ui.info("Подключите датчик с serial %s: в printer.cfg он записан как [%s] (%s) - так порядок "
+                    "датчиков сохранится." % (expected, "mcu alps" if i == 0 else "mcu alps_t1", hw.alps_side(i)))
         flash_with_retry(fl, make_alps_job(fl, i, "dfuall" if way == "dfu" else "full"))
 
 
@@ -608,6 +649,11 @@ def stage_flash(ctx: InstallContext) -> None:
             ctx.updater.services("stop")
             ctx.klipper_stopped = True
     stage_flash_alps(ctx)
+    if alps_order_changed(ctx):
+        ui.warn("порядок датчиков ALPS изменился относительно printer.cfg: было [mcu alps]=%s, "
+                "[mcu alps_t1]=%s, теперь наоборот, и он будет записан в printer.cfg. Если датчики стоят "
+                "как прежде, поменяйте serial в [mcu alps]/[mcu alps_t1] местами или перепрошейте их по "
+                "подписи (первым - датчик левой головы)." % (ctx.res.alps_expected[0], ctx.res.alps_expected[1]))
     if res.heads_way == "dfu":
         stage_flash_heads_dfu(ctx)
         stage_flash_main(ctx)
@@ -943,6 +989,7 @@ def run(ctx: InstallContext) -> int:
             ctx.checks.check_tools(need_flash, False)
 
         ctx.set_hardware(HardwareDetector(o.conf, env.conf_env, ctx.reg, ctx.runner).detect())
+        ctx.res.alps_expected = read_alps_expected(ctx)
         choose_heads_flash(ctx)
         choose_alps_flash(ctx)
         print_plan(ctx)

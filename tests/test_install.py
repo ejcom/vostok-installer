@@ -198,27 +198,33 @@ class TestPlan(Base):
         install.print_plan(c)
         self.assertIn("canbus_uuid плат голов и моста вычисляются по UID чипов", self.out.getvalue())
 
-    def test_plan_alps_dfu_way_with_warning(self):
+    def test_plan_alps_dfu_way(self):
         c = self.ctx(alps=2)
         install.print_plan(c)
         t = self.text()
         self.assertIn("  1. ALPS левый (T0): katapult и Klipper за один сеанс DFU", t)
         self.assertIn("  2. ALPS правый (T1): katapult и Klipper за один сеанс DFU", t)
-        self.assertIn("ВНИМАНИЕ: Прошивка ALPS за один сеанс DFU (новое с 1.11) на железе ещё не проверена", t)
+        self.assertNotIn("ещё не проверена", t)          # путь проверен на железе (ALPS_DFU_VERIFIED)
         c.res.alps_way = "katapult"
         self.out.seek(0), self.out.truncate()
         self.err.seek(0), self.err.truncate()
         install.print_plan(c)
+        self.assertIn("  1. ALPS левый (T0): katapult через DFU, затем Klipper", self.text())
+
+    def test_plan_alps_expected_serials(self):
+        c = self.ctx(alps=2)
+        c.res.alps_expected = ["S1", "S2"]
+        install.print_plan(c)
         t = self.text()
-        self.assertIn("  1. ALPS левый (T0): katapult через DFU, затем Klipper", t)
-        self.assertNotIn("за один сеанс DFU (новое с 1.11)", t)
-        flashing.ALPS_DFU_VERIFIED = True
-        self.addCleanup(setattr, flashing, "ALPS_DFU_VERIFIED", False)
-        c.res.alps_way = "dfu"
+        self.assertIn("  1. ALPS левый (T0), в printer.cfg S1: katapult и Klipper за один сеанс DFU", t)
+        self.assertIn("  2. ALPS правый (T1), в printer.cfg S2:", t)
+        self.assertIn("Порядок ALPS: первым подключайте датчик ЛЕВОЙ головы (T0), вторым - правой (T1)", t)
+        c.res.alps_expected = ["", ""]
         self.out.seek(0), self.out.truncate()
         self.err.seek(0), self.err.truncate()
         install.print_plan(c)
-        self.assertNotIn("ещё не проверена", self.text())
+        self.assertNotIn("Порядок ALPS", self.text())
+        self.assertIn("  1. ALPS левый (T0): katapult", self.text())
 
 
 class TestSkipAlps(Base):
@@ -275,6 +281,76 @@ class TestSkipAlps(Base):
             self.assertFalse(install.alps_try_skip(self.c, 0))
         self.c.opts.skip_boards = ["alps"]
         self.assertTrue(install.alps_try_skip(self.c, 0))                       # как в bash: --skip-board сильнее --reflash
+
+
+class TestAlpsOrder(Base):
+    """Порядок и подписи ALPS из существующего printer.cfg ([mcu alps] -> левый/T0)."""
+
+    def write_cfg(self, alps="S1", t1="S2"):
+        (self.env.printer_cfg_dir / "printer.cfg").write_text(
+            "[include printer_base.cfg]\n\n[mcu]\nserial: /dev/serial/by-id/usb-Klipper_stm32h723xx_M1-if00\n\n"
+            "[mcu alps]\nserial: /dev/serial/by-id/usb-Klipper_stm32f072xb_%s-if00\n\n"
+            "[mcu alps_t1]\nserial: /dev/serial/by-id/usb-Klipper_stm32f072xb_%s-if00\n" % (alps, t1),
+            encoding="utf-8")
+
+    def test_read_alps_expected(self):
+        self.assertEqual(install.read_alps_expected(self.ctx(alps=2)), ["", ""])       # printer.cfg нет
+        self.write_cfg()
+        self.assertEqual(install.read_alps_expected(self.ctx(alps=2)), ["S1", "S2"])
+        (self.env.printer_cfg_dir / "printer.cfg").write_text("hello\n", encoding="utf-8")
+        self.assertEqual(install.read_alps_expected(self.ctx(alps=2)), ["", ""])       # не vostok-конфиг
+
+    def test_candidates_prefer_printer_cfg(self):
+        c = self.ctx(alps=2)
+        self.touch_byid("usb-Klipper_stm32f072xb_S1-if00", "usb-Klipper_stm32f072xb_S2-if00")
+        c.res.alps_expected = ["S2", "S1"]
+        c.res.prev_devices = [Device("S1", "stm32f072xb.config", "usb"), Device("S2", "stm32f072xb.config", "usb")]
+        self.assertEqual(install.alps_candidates(c), ["S2", "S1"])     # printer.cfg важнее devices.tsv
+        c.res.alps_expected = ["", "GONE"]
+        self.assertEqual(install.alps_candidates(c), ["S1", "S2"])     # GONE (нет в by-id) отсеется
+
+    def test_order_changed(self):
+        c = self.ctx(alps=2)
+        self.assertFalse(install.alps_order_changed(c))
+        c.res.alps_expected = ["S1", "S2"]
+        c.res.mcu.alps_serial = ["S1", "S2"]
+        self.assertFalse(install.alps_order_changed(c))
+        c.res.mcu.alps_serial = ["S2", "S1"]
+        self.assertTrue(install.alps_order_changed(c))
+        c.res.mcu.alps_serial = ["DRYRUN", "DRYRUN"]
+        self.assertFalse(install.alps_order_changed(c))                # dry-run молчит
+        c.res.mcu.alps_serial = ["S2", "S9"]
+        self.assertFalse(install.alps_order_changed(c))                # другой состав - не перестановка
+
+    def test_stage_flash_warns_on_swapped_order(self):
+        c = self.ctx(alps=2)
+        c.res.alps_expected = ["S1", "S2"]
+        c.res.mcu.alps_serial = ["S2", "S1"]
+        stages = ("stage_flash_alps", "stage_flash_heads_dfu", "stage_flash_main", "stage_heads_uuid_check")
+        with mock.patch.object(c.updater, "klipper_units", return_value=[]):
+            for name in stages:
+                p = mock.patch.object(install, name)
+                p.start()
+                self.addCleanup(p.stop)
+            install.stage_flash(c)
+        self.assertIn("порядок датчиков ALPS изменился относительно printer.cfg", self.text())
+        c.res.mcu.alps_serial = ["S1", "S2"]
+        self.out.seek(0), self.out.truncate()
+        self.err.seek(0), self.err.truncate()
+        with mock.patch.object(c.updater, "klipper_units", return_value=[]):
+            install.stage_flash(c)
+        self.assertNotIn("порядок датчиков ALPS изменился", self.text())
+
+    def test_stage_flash_alps_prints_expected_serial(self):
+        c = self.ctx(alps=1)
+        c.res.alps_expected = ["S1", ""]
+        with mock.patch.object(install, "alps_try_skip", side_effect=lambda ctx, i: False), \
+                mock.patch.object(install, "make_alps_job", side_effect=lambda fl, i, start: i), \
+                mock.patch.object(install, "flash_with_retry"):
+            install.stage_flash_alps(c)
+        self.assertIn("== ALPS левый (T0), в printer.cfg S1 ==", self.out.getvalue())
+        self.assertIn("Подключите датчик с serial S1: в printer.cfg он записан как [mcu alps] (левый (T0))",
+                      self.out.getvalue())
 
 
 class TestSkipHeads(Base):
