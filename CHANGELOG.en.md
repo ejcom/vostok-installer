@@ -28,6 +28,10 @@ Your own boards: the registry is ready for contributions and survives a broken f
   The legacy Octopus Pro names (h723/f446) are unchanged.
 - An empty boards directory (a typo in `BOARDS_DIR`): a readable error “в каталоге плат нет ни
   одной платы … (проверьте BOARDS_DIR)” instead of a bare IndexError.
+- README: the quick start has two optional commands that install the standard K3D VOSTOK 9.5
+  configuration (Octopus Pro v1.1 H723, 2× Fysetc H36 v1.3) without questions — without ALPS
+  sensors and with two:
+  `./install_vostok.sh -y --main octopus-pro-h723 --heads v1.3 --alps 0|2 --config-source standard`.
 
 ## 1.13 — 2026-12-02
 
