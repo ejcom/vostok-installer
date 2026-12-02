@@ -13,20 +13,33 @@ You need a Debian-like system (Armbian, Raspberry Pi OS, BTT Pi, etc.), a regula
 ```bash
 git clone https://github.com/ejcom/vostok-installer.git
 cd vostok-installer
+```
 
+```bash
 ./install_vostok.sh --dry-run   # show all steps without changing anything (optional)
-./install_vostok.sh             # installation: answer the questions and follow the prompts
-./vostok_menu.sh                # the same as a full-screen menu (whiptail, ru/en): [docs/menu.en.md](docs/menu.en.md)
+```
 
-# optional: the standard K3D VOSTOK 9.5 configuration in one command, without questions
-# (Octopus Pro v1.1 H723, 2× Fysetc H36 v1.3 over CAN, config from the author's repository)
-./install_vostok.sh -y --main octopus-pro-h723 --heads v1.3 --alps 0 --config-source standard   # no ALPS, as in the stock config
-./install_vostok.sh -y --main octopus-pro-h723 --heads v1.3 --alps 2 --config-source standard   # with two ALPS sensors
+```bash
+./install_vostok.sh             # installation: answer the questions and follow the prompts
+```
+
+```bash
+./vostok_menu.sh                # the same as a full-screen menu (whiptail, ru/en): [docs/menu.en.md](docs/menu.en.md)
 ```
 
 The installer detects the boards, installs the software and KlipperScreen for the touchscreen, flashes the boards, builds the printer config, and installs the update button and the Fluidd and KlipperScreen themes (no screen — `--skip-klipperscreen`). Afterwards check `electronics_*.cfg` against your wiring and check the toolhead thermistors ([details](docs/install.en.md)). Keep the `vostok-installer` directory in place: the update button runs the scripts from it. The printer configuration (`printer.cfg`, `printer_base.cfg`, `electronics_*.cfg`) is downloaded from the author's repository [vostok_configuration](https://github.com/dmitry-sorkin/vostok_configuration) (branch `main`); your own directory — `VOSTOK_CFG_LOCAL=/path` ([details](docs/install.en.md)).
 
-The last two commands are for the standard K3D VOSTOK 9.5 configuration; they differ only in the ALPS sensors (`--alps 2` flashes both and adds the `[mcu alps]` and `[mcu alps_t1]` sections to `printer.cfg`; connect the left toolhead sensor first). `-y` answers every question of the installer, but the `sudo` password and Enter at the board steps (enter DFU, leave DFU and unplug USB) are still entered by hand. If your build differs from the stock one (other boards, drivers, chamber heater), run the installer with questions or add the options you need from [Installation](docs/install.en.md).
+Optionally, install the standard K3D VOSTOK 9.5 configuration in one command, without questions (Octopus Pro v1.1 H723, 2× Fysetc H36 v1.3 over CAN, config from the author's repository); pick by the number of ALPS sensors:
+
+```bash
+./install_vostok.sh -y --main octopus-pro-h723 --heads v1.3 --alps 0 --config-source standard   # no ALPS, as in the stock config
+```
+
+```bash
+./install_vostok.sh -y --main octopus-pro-h723 --heads v1.3 --alps 2 --config-source standard   # with two ALPS sensors
+```
+
+The two commands differ only in the ALPS sensors (`--alps 2` flashes both and adds the `[mcu alps]` and `[mcu alps_t1]` sections to `printer.cfg`; connect the left toolhead sensor first). `-y` answers every question of the installer, but the `sudo` password and Enter at the board steps (enter DFU, leave DFU and unplug USB) are still entered by hand. If your build differs from the stock one (other boards, drivers, chamber heater), run the installer with questions or add the options you need from [Installation](docs/install.en.md).
 
 Mainboards: Octopus Pro (H723 — verified; F446, F429), Manta M8P (v2.0 — verified), Fysetc Spider, FLY-C8, Octopus (non-Pro) and Max EZ, Kraken, LDO Leviathan, FLY Super8 / Super8 Pro, MKS Monster8 V2; select with `--main <id>`, list with `./install_vostok.sh --list-boards`. ⚠️ The other boards are **not yet verified on hardware**; the list of what is unverified: [docs/hardware.en.md](docs/hardware.en.md#mainboards).
 

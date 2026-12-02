@@ -32,6 +32,9 @@ Your own boards: the registry is ready for contributions and survives a broken f
   configuration (Octopus Pro v1.1 H723, 2× Fysetc H36 v1.3) without questions — without ALPS
   sensors and with two:
   `./install_vostok.sh -y --main octopus-pro-h723 --heads v1.3 --alps 0|2 --config-source standard`.
+  The quick start is split into separate copyable blocks (cloning, dry-run, install, the menu,
+  the two stock variants): one common block pasted into a terminal whole would have run the
+  dry-run, the installation and the menu one after another.
 
 ## 1.13 — 2026-12-02
 

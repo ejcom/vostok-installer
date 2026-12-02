@@ -13,20 +13,33 @@
 ```bash
 git clone https://github.com/ejcom/vostok-installer.git
 cd vostok-installer
+```
 
+```bash
 ./install_vostok.sh --dry-run   # показать все шаги, ничего не меняя (по желанию)
-./install_vostok.sh             # установка: ответьте на вопросы и следуйте подсказкам
-./vostok_menu.sh                # то же в виде полноэкранного меню (whiptail, ru/en): [docs/menu.md](docs/menu.md)
+```
 
-# по желанию: стандартная конфигурация K3D VOSTOK 9.5 — одной командой, без вопросов
-# (Octopus Pro v1.1 H723, 2× Fysetc H36 v1.3 по CAN, конфиг из репозитория автора)
-./install_vostok.sh -y --main octopus-pro-h723 --heads v1.3 --alps 0 --config-source standard   # без ALPS, как в стоке
-./install_vostok.sh -y --main octopus-pro-h723 --heads v1.3 --alps 2 --config-source standard   # с двумя датчиками ALPS
+```bash
+./install_vostok.sh             # установка: ответьте на вопросы и следуйте подсказкам
+```
+
+```bash
+./vostok_menu.sh                # то же в виде полноэкранного меню (whiptail, ru/en): [docs/menu.md](docs/menu.md)
 ```
 
 Установщик сам определит платы, поставит ПО и KlipperScreen для сенсорного экрана, прошьёт платы, соберёт конфиг принтера, поставит кнопку обновления и темы Fluidd и KlipperScreen (без экрана — `--skip-klipperscreen`). После установки сверьте `electronics_*.cfg` со своей проводкой и проверьте термисторы голов ([подробнее](docs/install.md)). Каталог `vostok-installer` должен остаться на месте: кнопка обновления запускает скрипты из него. Конфигурацию принтера (`printer.cfg`, `printer_base.cfg`, `electronics_*.cfg`) установщик скачивает из репозитория автора [vostok_configuration](https://github.com/dmitry-sorkin/vostok_configuration) (ветка `main`); свой каталог — `VOSTOK_CFG_LOCAL=/путь` ([подробнее](docs/install.md)).
 
-Две последние команды — для стандартной конфигурации K3D VOSTOK 9.5; они отличаются только датчиками ALPS (`--alps 2` прошивает оба и добавляет в `printer.cfg` секции `[mcu alps]` и `[mcu alps_t1]`, первым подключайте датчик левой головы). `-y` отвечает на все вопросы установщика, но пароль `sudo` и Enter на шагах с платами (перевести в DFU, выйти из DFU и отключить USB) — по-прежнему вручную. Если ваша сборка отличается от стока (другие платы, драйверы, подогрев термокамеры), запускайте установщик с вопросами или добавьте нужные опции из раздела [Установка](docs/install.md).
+По желанию — стандартная конфигурация K3D VOSTOK 9.5 одной командой, без вопросов (Octopus Pro v1.1 H723, 2× Fysetc H36 v1.3 по CAN, конфиг из репозитория автора); выберите по числу датчиков ALPS:
+
+```bash
+./install_vostok.sh -y --main octopus-pro-h723 --heads v1.3 --alps 0 --config-source standard   # без ALPS, как в стоке
+```
+
+```bash
+./install_vostok.sh -y --main octopus-pro-h723 --heads v1.3 --alps 2 --config-source standard   # с двумя датчиками ALPS
+```
+
+Эти две команды отличаются только датчиками ALPS (`--alps 2` прошивает оба и добавляет в `printer.cfg` секции `[mcu alps]` и `[mcu alps_t1]`, первым подключайте датчик левой головы). `-y` отвечает на все вопросы установщика, но пароль `sudo` и Enter на шагах с платами (перевести в DFU, выйти из DFU и отключить USB) — по-прежнему вручную. Если ваша сборка отличается от стока (другие платы, драйверы, подогрев термокамеры), запускайте установщик с вопросами или добавьте нужные опции из раздела [Установка](docs/install.md).
 
 Главные платы: Octopus Pro (H723 — проверена; F446, F429), Manta M8P (v2.0 — проверена), Fysetc Spider, FLY-C8, Octopus (не Pro) и Max EZ, Kraken, LDO Leviathan, FLY Super8 / Super8 Pro, MKS Monster8 V2; выбор — `--main <id>`, список — `./install_vostok.sh --list-boards`. ⚠️ Остальные платы пока **не проверены на железе**; список непроверенного: [docs/hardware.md](docs/hardware.md#главные-платы).
 
