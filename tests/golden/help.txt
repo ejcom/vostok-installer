@@ -200,7 +200,8 @@ $ install_vostok.sh --help
   --reference ФАЙЛ|none эталон пинов и параметров для сгенерированного конфига: по умолчанию ваш текущий
                         electronics-файл, при чистой установке стоковый main (H723); none - без эталона
   --modules ИМЕНА       дополнительные модули без вопроса: chamber_heater, all или none
-  --skip-software       не ставить пакеты/KIAUH/Klipper/Moonraker/Fluidd (уже стоят)
+  --skip-software       не ставить пакеты/KIAUH/Klipper/Moonraker/Fluidd/KlipperScreen (уже стоят)
+  --skip-klipperscreen  не ставить KlipperScreen (сенсорный экран): репозиторий и его штатный скрипт установки
   --skip-flash          не прошивать MCU
   --skip-config         не трогать конфиг принтера
   --skip-button         не ставить кнопку обновления в Fluidd
@@ -223,7 +224,7 @@ $ install_vostok.sh --help
   -V, --version         показать версию установщика
   -h, --help            эта справка
 
-Переменные окружения: PRINTER_DATA, KLIPPER_DIR, KATAPULT_DIR, KIAUH_DIR, CAN_IFACE (can0).
+Переменные окружения: PRINTER_DATA, KLIPPER_DIR, KATAPULT_DIR, KIAUH_DIR, KS_DIR, CAN_IFACE (can0).
 $ install_vostok.sh -V
 # rc=0
 VOSTOK installer 1.3a
@@ -250,7 +251,8 @@ $ install_vostok.sh --no-such-option
   --reference ФАЙЛ|none эталон пинов и параметров для сгенерированного конфига: по умолчанию ваш текущий
                         electronics-файл, при чистой установке стоковый main (H723); none - без эталона
   --modules ИМЕНА       дополнительные модули без вопроса: chamber_heater, all или none
-  --skip-software       не ставить пакеты/KIAUH/Klipper/Moonraker/Fluidd (уже стоят)
+  --skip-software       не ставить пакеты/KIAUH/Klipper/Moonraker/Fluidd/KlipperScreen (уже стоят)
+  --skip-klipperscreen  не ставить KlipperScreen (сенсорный экран): репозиторий и его штатный скрипт установки
   --skip-flash          не прошивать MCU
   --skip-config         не трогать конфиг принтера
   --skip-button         не ставить кнопку обновления в Fluidd
@@ -273,7 +275,7 @@ $ install_vostok.sh --no-such-option
   -V, --version         показать версию установщика
   -h, --help            эта справка
 
-Переменные окружения: PRINTER_DATA, KLIPPER_DIR, KATAPULT_DIR, KIAUH_DIR, CAN_IFACE (can0).
+Переменные окружения: PRINTER_DATA, KLIPPER_DIR, KATAPULT_DIR, KIAUH_DIR, KS_DIR, CAN_IFACE (can0).
 ОШИБКА: неизвестная опция: --no-such-option
 @@@@ CASE help/update_klipper_mcu
 $ update_klipper_mcu.sh --help

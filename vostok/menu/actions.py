@@ -205,8 +205,9 @@ class InstallArgs:
     reflash: bool = False
     upgrade: bool = False
     skip_boards: List[str] = field(default_factory=list)   # alps|alps0|alps1|main|heads
-    stages: Dict[str, bool] = field(default_factory=lambda: {"software": True, "flash": True, "config": True,
-                                                             "button": True, "theme": True})
+    # ks = установка KlipperScreen (входит в этап ПО: без software не ставится)
+    stages: Dict[str, bool] = field(default_factory=lambda: {"software": True, "ks": True, "flash": True,
+                                                             "config": True, "button": True, "theme": True})
 
     def argv(self) -> List[str]:
         out: List[str] = []
@@ -226,6 +227,8 @@ class InstallArgs:
             out += ["--config-source", self.config_source]
         if not self.stages.get("software", True):
             out.append("--skip-software")
+        if not self.stages.get("ks", True):
+            out.append("--skip-klipperscreen")
         if not self.stages.get("flash", True):
             out.append("--skip-flash")
         if not self.stages.get("config", True):

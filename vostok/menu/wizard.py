@@ -111,13 +111,15 @@ class Wizard:
         if ans != ASK:
             args.config_source = ans
         ans = self.app.checklist("wz.stages", [
-            ("software", "wz.stage.soft", True), ("flash", "wz.stage.flash", True),
+            ("software", "wz.stage.soft", True), ("ks", "wz.stage.ks", True), ("flash", "wz.stage.flash", True),
             ("config", "wz.stage.config", True), ("button", "wz.stage.button", True),
             ("theme", "wz.stage.theme", True)])
         if ans is None:
             return None
         for key in args.stages:
             args.stages[key] = key in ans
+        # KlipperScreen ставится этапом ПО: снят этап - снят и флажок
+        args.stages["ks"] = args.stages["ks"] and args.stages["software"]
         ans = self.app.checklist("wz.opts", [
             ("dry", "wz.opt.dry", False), ("reflash", "wz.opt.reflash", False),
             ("upgrade", "wz.opt.upgrade", False)])
@@ -141,8 +143,8 @@ class Wizard:
             lines.append(self._pair(i18n.tr("wz.heads_flash"), args.heads_flash or i18n.tr("wz.ask")))
             lines.append(self._pair(i18n.tr("wz.main_flash"), args.main_flash or i18n.tr("wz.ask")))
         lines.append(self._pair(i18n.tr("wz.cfg_source"), args.config_source or i18n.tr("wz.ask")))
-        # ключи словаря - wz.stage.soft/flash/config/button/theme, а не имена полей InstallArgs
-        on = [i18n.tr("wz.stage." + k) for k, f in (("soft", "software"), ("flash", "flash"),
+        # ключи словаря - wz.stage.soft/ks/flash/config/button/theme, а не имена полей InstallArgs
+        on = [i18n.tr("wz.stage." + k) for k, f in (("soft", "software"), ("ks", "ks"), ("flash", "flash"),
                                                     ("config", "config"), ("button", "button"),
                                                     ("theme", "theme")) if args.stages.get(f)]
         lines.append(self._pair(i18n.tr("wz.stages"), ", ".join(on)))

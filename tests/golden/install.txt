@@ -158,6 +158,11 @@ KIAUH: install fluidd --install-config
 [dry-run] git clone https://github.com/Arksine/katapult <CASE>/home/katapult
 программное обеспечение готово
 
+== KlipperScreen (сенсорный экран) ==
+[dry-run] git clone https://github.com/KlipperScreen/KlipperScreen <CASE>/home/KlipperScreen
+Штатный скрипт KlipperScreen: X11 и отдельная служба, без NetworkManager (несколько минут).
+[dry-run] bash <CASE>/home/KlipperScreen/scripts/KlipperScreen-install.sh
+
 == Инструменты ==
   [ок]   python3
   [ок]   git
@@ -326,6 +331,8 @@ serial: /dev/serial/by-id/usb-Klipper_stm32f072xb_DRYRUN-if00
 
 == Тема K3D VOSTOK в Fluidd ==
 [dry-run] <INSTALL>/install_fluidd_theme.sh -y
+[dry-run] <INSTALL>/install_klipperscreen_theme.sh -y
+[dry-run] systemctl restart KlipperScreen
 
 Что осталось сделать вручную:
   1. Адаптировать electronics_*.cfg под вашу электронику (драйверы, термисторы, пины) и проверить printer.cfg: все параметры описаны комментариями.
@@ -375,6 +382,11 @@ KIAUH: install fluidd --install-config
 установлено расширение gcode_shell_command
 [dry-run] git clone https://github.com/Arksine/katapult <CASE>/home/katapult
 программное обеспечение готово
+
+== KlipperScreen (сенсорный экран) ==
+[dry-run] git clone https://github.com/KlipperScreen/KlipperScreen <CASE>/home/KlipperScreen
+Штатный скрипт KlipperScreen: X11 и отдельная служба, без NetworkManager (несколько минут).
+[dry-run] bash <CASE>/home/KlipperScreen/scripts/KlipperScreen-install.sh
 
 == Инструменты ==
   [ок]   python3
@@ -438,6 +450,8 @@ serial: /dev/serial/by-id/usb-Klipper_stm32h723xx_DRYRUN-if00
 
 == Тема K3D VOSTOK в Fluidd ==
 [dry-run] <INSTALL>/install_fluidd_theme.sh -y
+[dry-run] <INSTALL>/install_klipperscreen_theme.sh -y
+[dry-run] systemctl restart KlipperScreen
 
 Что осталось сделать вручную:
   1. Адаптировать electronics_*.cfg под вашу электронику (драйверы, термисторы, пины) и проверить printer.cfg: все параметры описаны комментариями.
@@ -607,6 +621,11 @@ KIAUH: install fluidd --install-config
 [dry-run] git clone https://github.com/Arksine/katapult <CASE>/home/katapult
 программное обеспечение готово
 
+== KlipperScreen (сенсорный экран) ==
+[dry-run] git clone https://github.com/KlipperScreen/KlipperScreen <CASE>/home/KlipperScreen
+Штатный скрипт KlipperScreen: X11 и отдельная служба, без NetworkManager (несколько минут).
+[dry-run] bash <CASE>/home/KlipperScreen/scripts/KlipperScreen-install.sh
+
 == Инструменты ==
   [ок]   python3
   [ок]   git
@@ -696,6 +715,8 @@ serial: /dev/serial/by-id/usb-Klipper_stm32h723xx_DRYRUN-if00
 
 == Тема K3D VOSTOK в Fluidd ==
 [dry-run] <INSTALL>/install_fluidd_theme.sh -y
+[dry-run] <INSTALL>/install_klipperscreen_theme.sh -y
+[dry-run] systemctl restart KlipperScreen
 
 Что осталось сделать вручную:
   1. Вписать пины в сгенерированный electronics_octopus_pro_v1.1_h723_5x2240_2x2209.cfg (поиск: ЗАПОЛНИТЕ), сверить блоки с пометкой СВЕРЬТЕ, проверить параметры моторов и драйверов, затем перезапустить Klipper.
@@ -742,6 +763,11 @@ KIAUH: install fluidd --install-config
 установлено расширение gcode_shell_command
 [dry-run] git clone https://github.com/Arksine/katapult <CASE>/home/katapult
 программное обеспечение готово
+
+== KlipperScreen (сенсорный экран) ==
+[dry-run] git clone https://github.com/KlipperScreen/KlipperScreen <CASE>/home/KlipperScreen
+Штатный скрипт KlipperScreen: X11 и отдельная служба, без NetworkManager (несколько минут).
+[dry-run] bash <CASE>/home/KlipperScreen/scripts/KlipperScreen-install.sh
 
 == Инструменты ==
   [ок]   python3
@@ -878,6 +904,8 @@ canbus_uuid: 000000000000
 
 == Тема K3D VOSTOK в Fluidd ==
 [dry-run] <INSTALL>/install_fluidd_theme.sh -y
+[dry-run] <INSTALL>/install_klipperscreen_theme.sh -y
+[dry-run] systemctl restart KlipperScreen
 
 Что осталось сделать вручную:
   1. Адаптировать electronics_*.cfg под вашу электронику (драйверы, термисторы, пины) и проверить printer.cfg: все параметры описаны комментариями.
@@ -932,6 +960,11 @@ KIAUH: install fluidd --install-config
 установлено расширение gcode_shell_command
 [dry-run] git clone https://github.com/Arksine/katapult <CASE>/home/katapult
 программное обеспечение готово
+
+== KlipperScreen (сенсорный экран) ==
+[dry-run] git clone https://github.com/KlipperScreen/KlipperScreen <CASE>/home/KlipperScreen
+Штатный скрипт KlipperScreen: X11 и отдельная служба, без NetworkManager (несколько минут).
+[dry-run] bash <CASE>/home/KlipperScreen/scripts/KlipperScreen-install.sh
 
 == Инструменты ==
   [ок]   python3
@@ -1020,6 +1053,8 @@ serial: /dev/serial/by-id/usb-Klipper_stm32h723xx_DRYRUN-if00
 
 == Тема K3D VOSTOK в Fluidd ==
 [dry-run] <INSTALL>/install_fluidd_theme.sh -y
+[dry-run] <INSTALL>/install_klipperscreen_theme.sh -y
+[dry-run] systemctl restart KlipperScreen
 
 Что осталось сделать вручную:
   1. Вписать пины в сгенерированный electronics_octopus_pro_v1.1_h723_5x2240_2x2209.cfg (поиск: ЗАПОЛНИТЕ), сверить блоки с пометкой СВЕРЬТЕ, проверить параметры моторов и драйверов, затем перезапустить Klipper.
@@ -1066,6 +1101,11 @@ KIAUH: install fluidd --install-config
 установлено расширение gcode_shell_command
 [dry-run] git clone https://github.com/Arksine/katapult <CASE>/home/katapult
 программное обеспечение готово
+
+== KlipperScreen (сенсорный экран) ==
+[dry-run] git clone https://github.com/KlipperScreen/KlipperScreen <CASE>/home/KlipperScreen
+Штатный скрипт KlipperScreen: X11 и отдельная служба, без NetworkManager (несколько минут).
+[dry-run] bash <CASE>/home/KlipperScreen/scripts/KlipperScreen-install.sh
 
 == Инструменты ==
   [ок]   python3
@@ -1129,6 +1169,11 @@ KIAUH: install fluidd --install-config
 [dry-run] git clone https://github.com/Arksine/katapult <CASE>/home/katapult
 программное обеспечение готово
 
+== KlipperScreen (сенсорный экран) ==
+[dry-run] git clone https://github.com/KlipperScreen/KlipperScreen <CASE>/home/KlipperScreen
+Штатный скрипт KlipperScreen: X11 и отдельная служба, без NetworkManager (несколько минут).
+[dry-run] bash <CASE>/home/KlipperScreen/scripts/KlipperScreen-install.sh
+
 == Инструменты ==
   [ок]   python3
   [ок]   git
@@ -1191,6 +1236,8 @@ serial: /dev/serial/by-id/usb-Klipper_stm32h723xx_DRYRUN-if00
 
 == Тема K3D VOSTOK в Fluidd ==
 [dry-run] <CASE>/home/vostok-installer/install_fluidd_theme.sh -y
+[dry-run] <CASE>/home/vostok-installer/install_klipperscreen_theme.sh -y
+[dry-run] systemctl restart KlipperScreen
 
 Что осталось сделать вручную:
   1. Адаптировать electronics_*.cfg под вашу электронику (драйверы, термисторы, пины) и проверить printer.cfg: все параметры описаны комментариями.
@@ -1237,6 +1284,11 @@ KIAUH: install fluidd --install-config
 установлено расширение gcode_shell_command
 [dry-run] git clone https://github.com/Arksine/katapult <CASE>/home/katapult
 программное обеспечение готово
+
+== KlipperScreen (сенсорный экран) ==
+[dry-run] git clone https://github.com/KlipperScreen/KlipperScreen <CASE>/home/KlipperScreen
+Штатный скрипт KlipperScreen: X11 и отдельная служба, без NetworkManager (несколько минут).
+[dry-run] bash <CASE>/home/KlipperScreen/scripts/KlipperScreen-install.sh
 
 == Инструменты ==
   [ок]   python3
@@ -1325,6 +1377,8 @@ serial: /dev/serial/by-id/usb-Klipper_stm32h723xx_DRYRUN-if00
 
 == Тема K3D VOSTOK в Fluidd ==
 [dry-run] <CASE>/home/vostok-installer/install_fluidd_theme.sh -y
+[dry-run] <CASE>/home/vostok-installer/install_klipperscreen_theme.sh -y
+[dry-run] systemctl restart KlipperScreen
 
 Что осталось сделать вручную:
   1. Вписать пины в сгенерированный electronics_octopus_pro_v1.1_h723_5x2240_2x2209.cfg (поиск: ЗАПОЛНИТЕ), сверить блоки с пометкой СВЕРЬТЕ, проверить параметры моторов и драйверов, затем перезапустить Klipper.
@@ -1424,6 +1478,11 @@ KIAUH: install fluidd --install-config
 [dry-run] git clone https://github.com/Arksine/katapult <CASE>/home/katapult
 программное обеспечение готово
 
+== KlipperScreen (сенсорный экран) ==
+[dry-run] git clone https://github.com/KlipperScreen/KlipperScreen <CASE>/home/KlipperScreen
+Штатный скрипт KlipperScreen: X11 и отдельная служба, без NetworkManager (несколько минут).
+[dry-run] bash <CASE>/home/KlipperScreen/scripts/KlipperScreen-install.sh
+
 == Инструменты ==
   [ок]   python3
   [ок]   git
@@ -1496,6 +1555,8 @@ serial: /dev/serial/by-id/usb-Klipper_stm32h723xx_0123456789AB-if00
 
 == Тема K3D VOSTOK в Fluidd ==
 [dry-run] <INSTALL>/install_fluidd_theme.sh -y
+[dry-run] <INSTALL>/install_klipperscreen_theme.sh -y
+[dry-run] systemctl restart KlipperScreen
 
 Что осталось сделать вручную:
   1. Вписать пины в сгенерированный electronics_octopus_pro_v1.1_h723_5x2240_2x2209.cfg (поиск: ЗАПОЛНИТЕ), сверить блоки с пометкой СВЕРЬТЕ, проверить параметры моторов и драйверов, затем перезапустить Klipper.
@@ -1543,6 +1604,11 @@ KIAUH: install fluidd --install-config
 установлено расширение gcode_shell_command
 [dry-run] git clone https://github.com/Arksine/katapult <CASE>/home/katapult
 программное обеспечение готово
+
+== KlipperScreen (сенсорный экран) ==
+[dry-run] git clone https://github.com/KlipperScreen/KlipperScreen <CASE>/home/KlipperScreen
+Штатный скрипт KlipperScreen: X11 и отдельная служба, без NetworkManager (несколько минут).
+[dry-run] bash <CASE>/home/KlipperScreen/scripts/KlipperScreen-install.sh
 
 == Инструменты ==
   [ок]   python3
@@ -1645,6 +1711,8 @@ canbus_uuid: ЗАПОЛНИТЕ
 
 == Тема K3D VOSTOK в Fluidd ==
 [dry-run] <INSTALL>/install_fluidd_theme.sh -y
+[dry-run] <INSTALL>/install_klipperscreen_theme.sh -y
+[dry-run] systemctl restart KlipperScreen
 
 Что осталось сделать вручную:
   1. Адаптировать electronics_*.cfg под вашу электронику (драйверы, термисторы, пины) и проверить printer.cfg: все параметры описаны комментариями.

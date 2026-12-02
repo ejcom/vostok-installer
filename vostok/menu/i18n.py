@@ -147,6 +147,7 @@ _STRINGS: Dict[str, Dict[str, str]] = {
     "wz.cfg.skip": {"ru": "Не трогать конфиг", "en": "Keep the config"},
     "wz.stage.soft": {"ru": "Пакеты и KIAUH/Klipper/Moonraker/Fluidd",
                       "en": "Packages and KIAUH/Klipper/Moonraker/Fluidd"},
+    "wz.stage.ks": {"ru": "KlipperScreen (сенсорный экран)", "en": "KlipperScreen (touchscreen)"},
     "wz.stage.flash": {"ru": "Прошивка плат", "en": "Board flashing"},
     "wz.stage.config": {"ru": "Конфигурация принтера", "en": "Printer configuration"},
     "wz.stage.button": {"ru": "Кнопка обновления", "en": "Update button"},

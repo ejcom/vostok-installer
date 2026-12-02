@@ -22,7 +22,8 @@ from .configurator import TODO_MARK, Configurator, Hardware, HardwareDetector, i
 from .flashing import (Flasher, WAY_DFU, WAY_KAT, alps_title, flash_with_retry, main_dfu_mode_text,
                        main_dfu_short, make_alps_job, make_head_dfu_job, make_head_katapult_job,
                        make_head_klipper_job, make_main_job)
-from .host import EnvChecks, Env, Options, Results, Software, stage_can, stage_packages, stage_preflight, wait_moonraker
+from .host import (KS_SERVICE_FILE, EnvChecks, Env, Options, Results, Software, stage_can, stage_packages,
+                   stage_preflight, wait_moonraker)
 from .state import DevicesFile
 from .system import Runner
 
@@ -48,7 +49,8 @@ USAGE = """\
   --reference ФАЙЛ|none эталон пинов и параметров для сгенерированного конфига: по умолчанию ваш текущий
                         electronics-файл, при чистой установке стоковый main (H723); none - без эталона
   --modules ИМЕНА       дополнительные модули без вопроса: chamber_heater, all или none
-  --skip-software       не ставить пакеты/KIAUH/Klipper/Moonraker/Fluidd (уже стоят)
+  --skip-software       не ставить пакеты/KIAUH/Klipper/Moonraker/Fluidd/KlipperScreen (уже стоят)
+  --skip-klipperscreen  не ставить KlipperScreen (сенсорный экран): репозиторий и его штатный скрипт установки
   --skip-flash          не прошивать MCU
   --skip-config         не трогать конфиг принтера
   --skip-button         не ставить кнопку обновления в Fluidd
@@ -71,7 +73,7 @@ USAGE = """\
   -V, --version         показать версию установщика
   -h, --help            эта справка
 
-Переменные окружения: PRINTER_DATA, KLIPPER_DIR, KATAPULT_DIR, KIAUH_DIR, CAN_IFACE (can0).
+Переменные окружения: PRINTER_DATA, KLIPPER_DIR, KATAPULT_DIR, KIAUH_DIR, KS_DIR, CAN_IFACE (can0).
 """
 
 SKIP_BOARD_VALUES = ("alps", "alps0", "alps1", "main", "heads")
@@ -82,7 +84,8 @@ _CONF_VALUE_OPTS = {"--main": "main", "--heads": "heads", "--h36": "heads", "--c
                     "--electronics": "electronics"}
 _FLAGS = {"--only-detect": "only_detect", "--dry-run": "dry_run", "--skip-software": "skip_software",
           "--skip-flash": "skip_flash", "--skip-config": "skip_config", "--skip-button": "skip_button",
-          "--skip-theme": "skip_theme", "--reflash": "reflash", "--check-can": "check_can", "--upgrade": "upgrade"}
+          "--skip-theme": "skip_theme", "--skip-klipperscreen": "skip_klipperscreen", "--reflash": "reflash",
+          "--check-can": "check_can", "--upgrade": "upgrade"}
 
 
 def _echo(text: str) -> None:
@@ -717,14 +720,27 @@ def stage_button(ctx: InstallContext) -> None:
         ctx.finish_rc = 1
 
 
+def _restart_ks(ctx: InstallContext) -> None:
+    """Перезапустить KlipperScreen после темы: его штатный скрипт установки запускает службу ещё до того,
+    как тема существует. Нет юнита (KlipperScreen «как приложение рабочего стола») - трогать нечего."""
+    if not os.path.isfile(KS_SERVICE_FILE):
+        return
+    if not ctx.runner.systemctl("restart", "KlipperScreen"):
+        ui.warn("KlipperScreen не перезапущен: тема применится при следующем запуске KlipperScreen")
+
+
 def stage_theme(ctx: InstallContext) -> None:
     d = ctx.env.install_dir
-    ks = os.path.isdir(os.path.join(ctx.env.home, "KlipperScreen", "styles"))
+    # KlipperScreen ставится этапом ПО раньше этого этапа, а в dry-run его ещё нет: тема показывается,
+    # если он ставился бы (ks_pending). Тот же каталог получает и скрипт темы (KS_DIR).
+    ks = os.path.isdir(os.path.join(ctx.env.ks_dir, "styles")) or (ctx.dry and ctx.software.ks_pending)
+    ks_env = {"KS_DIR": ctx.env.ks_dir}
     ui.step("Тема K3D VOSTOK в Fluidd")
     if ctx.dry:
         ui.info("[dry-run] %s/install_fluidd_theme.sh -y" % d)
         if ks:
             ui.info("[dry-run] %s/install_klipperscreen_theme.sh -y" % d)
+            ctx.runner.systemctl("restart", "KlipperScreen")   # KlipperScreen запускается скриптом до темы
         return
     # Установщик кнопки перезапускает Moonraker, а слушает порт тот не сразу: тема пишется в его базу,
     # поэтому ждём готовности (живой прогон 1.11: «тему установить не удалось» через секунду после кнопки)
@@ -737,9 +753,12 @@ def stage_theme(ctx: InstallContext) -> None:
         ctx.finish_rc = 1
     if ks:
         ui.step("Тема K3D VOSTOK в KlipperScreen")
-        if ctx.runner.run([str(d / "install_klipperscreen_theme.sh"), "-y"], check=False, tee=True).returncode != 0:
+        if ctx.runner.run([str(d / "install_klipperscreen_theme.sh"), "-y"], check=False, tee=True,
+                          env=ks_env).returncode != 0:
             ui.warn("тему KlipperScreen установить не удалось; позже: %s/install_klipperscreen_theme.sh" % d)
             ctx.finish_rc = 1
+        else:
+            _restart_ks(ctx)
 
 
 def print_summary(ctx: InstallContext) -> None:
@@ -990,6 +1009,8 @@ def run(ctx: InstallContext) -> int:
         if not o.skip_software and not o.only_detect:
             stage_packages(env, o, ctx.runner)
             ctx.software.stage_software()
+            if not ctx.software.stage_klipperscreen():
+                ctx.finish_rc = 1
             ctx.checks.check_tools(need_flash, True)
         else:
             ctx.checks.check_tools(need_flash, False)

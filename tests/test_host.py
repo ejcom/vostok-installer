@@ -57,15 +57,19 @@ class TestEnv(Sandbox):
         self.assertEqual(e.klipper_branch, "generic-cartesian")
         self.assertEqual(e.katapult_repo_url, "https://github.com/Arksine/katapult")
         self.assertEqual(e.kiauh_repo_url, "https://github.com/dw-0/kiauh")
+        self.assertEqual((e.ks_dir, e.klipperscreen_repo_url),
+                         ("/home/u/KlipperScreen", "https://github.com/KlipperScreen/KlipperScreen"))
         self.assertEqual((e.min_free_mb, e.min_mem_mb), (2048, 1024))
         self.assertEqual(str(e.log_file), "/home/u/printer_data/logs/vostok_install.log")
         self.assertEqual(str(e.devices_file), str(INSTALLER / "devices.tsv"))
         e = host.Env.from_environ({"HOME": "/h", "PRINTER_DATA": "/p", "LOG_FILE": "/l.log", "DEVICES_FILE": "/d.tsv",
                                    "MOONRAKER_DIR": "/m", "KLIPPER_BRANCH": "b", "MIN_FREE_MB": "5", "KERNEL_CONFIG": "/k",
-                                   "BYID_DIR": "/b", "CAN_IFACE": "can1"})
+                                   "BYID_DIR": "/b", "CAN_IFACE": "can1", "KS_DIR": "/ks",
+                                   "KLIPPERSCREEN_REPO_URL": "https://example.invalid/KlipperScreen"})
         self.assertEqual((str(e.log_file), str(e.devices_file), e.moonraker_dir, e.klipper_branch, e.min_free_mb,
                           e.kernel_config, e.byid_dir, e.can_iface),
                          ("/l.log", "/d.tsv", "/m", "b", 5, "/k", "/b", "can1"))
+        self.assertEqual((e.ks_dir, e.klipperscreen_repo_url), ("/ks", "https://example.invalid/KlipperScreen"))
         self.assertEqual(e.cfg.log_file, "/l.log")
 
     def test_results_prev_keys(self):
@@ -79,6 +83,7 @@ class TestEnv(Sandbox):
         o = Options(skip_boards=["alps1"])
         self.assertTrue(o.board_skipped("alps1"))
         self.assertFalse(o.board_skipped("alps"))
+        self.assertFalse(Options().skip_klipperscreen)             # KlipperScreen ставится по умолчанию
 
     def test_read_os_release(self):
         p = self.tmp / "os-release"
@@ -333,6 +338,120 @@ class TestPackagesAndSoftware(Sandbox):
         self.sw().stage_software()
         self.assertIn("не найден %s: поставьте расширение через KIAUH -> Extensions" % self.env.cfg.gcode_shell_asset,
                       self.err.getvalue())
+        # KlipperScreen - отдельный метод: stage_software его не ставит
+        self.assertEqual(self.runner.called("git", "clone", self.env.klipperscreen_repo_url), 0)
+        self.assertNotIn("KlipperScreen", self.out.getvalue())
+
+
+class TestKlipperScreenStage(Sandbox):
+    """KlipperScreen для сенсорного экрана: репозиторий + штатный скрипт без вопросов (Software.stage_klipperscreen).
+    До 1.13 установщик KlipperScreen сам не ставил - только тему, если ~/KlipperScreen уже есть."""
+
+    def setUp(self):
+        super().setUp()
+        self.runner = FakeRunner()
+        self.ks = self.home / "KlipperScreen"
+        self.script = str(self.ks / "scripts" / "KlipperScreen-install.sh")
+        self.unit = self.tmp / "KlipperScreen.service"
+        patcher = mock.patch.object(host, "KS_SERVICE_FILE", str(self.unit))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def sw(self, runner=None, **opts) -> Software:
+        return Software(self.env, Options(**opts), runner or self.runner)
+
+    def repo(self, with_script=False):
+        """Клонированный репозиторий (стили есть, как после clone), при with_script - и скрипт установки."""
+        (self.ks / "styles").mkdir(parents=True)
+        (self.ks / ".git").mkdir()
+        if with_script:
+            (self.ks / "scripts").mkdir()
+            Path(self.script).write_text("#!/bin/bash\n")
+
+    def test_fresh_install(self):
+        """Чистая система: clone, затем штатный скрипт с готовыми ответами (X11, служба, без NetworkManager)."""
+        def clone_creates_repo(argv):
+            if tuple(argv[:2]) == ("git", "clone"):
+                self.repo(with_script=True)                        # что появляется после настоящего clone
+                return True
+            return False
+        self.runner.on(clone_creates_repo, 0)
+
+        def script_creates_unit(argv):
+            self.unit.touch()                                      # побочный эффект реального скрипта
+            return tuple(argv) == ("bash", self.script)
+        self.runner.on(script_creates_unit, 0, "Virtual environment created\n")
+        sw = self.sw()
+        self.assertTrue(sw.stage_klipperscreen())
+        self.assertEqual(self.runner.calls, [("git", "clone", self.env.klipperscreen_repo_url, str(self.ks)),
+                                             ("bash", self.script)])
+        self.assertEqual(self.runner.kwargs[-1], {"env": {"SERVICE": "Y", "BACKEND": "X", "NETWORK": "N"}})
+        self.assertIs(self.runner.kwargs[-1]["env"], host.KS_INSTALL_ENV)
+        self.assertEqual(self.runner.tee_flags, [False, True])     # вывод скрипта (apt, pip) - в итог и журнал
+        self.assertTrue(sw.ks_pending)                               # тема KlipperScreen ставится следом
+        for s in ("== KlipperScreen (сенсорный экран) ==", "Штатный скрипт KlipperScreen", "Virtual environment created"):
+            self.assertIn(s, self.out.getvalue())
+        self.assertEqual(self.err.getvalue(), "")
+
+    def test_already_installed(self):
+        """Стоит (служба или только окружение - «как приложение») - не трогаем, тема ставится на имеющийся."""
+        self.repo(with_script=True)
+        self.unit.touch()
+        sw = self.sw()
+        self.assertTrue(sw.stage_klipperscreen())
+        self.assertIn("KlipperScreen уже установлен", self.out.getvalue())
+        self.assertFalse(sw.ks_pending)
+        self.unit.unlink()
+        (self.home / ".KlipperScreen-env").mkdir()
+        sw = self.sw()
+        self.assertTrue(sw.stage_klipperscreen())
+        self.assertFalse(sw.ks_pending)
+        self.assertEqual(self.runner.calls, [])
+
+    def test_skip_flag(self):
+        sw = self.sw(skip_klipperscreen=True)
+        self.assertTrue(sw.stage_klipperscreen())
+        self.assertIn("KlipperScreen пропущен (--skip-klipperscreen)", self.out.getvalue())
+        self.assertNotIn("==", self.out.getvalue())
+        self.assertEqual((self.runner.calls, sw.ks_pending), ([], False))
+
+    def test_clone_fails(self):
+        """Компонент необязательный: сбой не прерывает установку, а даёт предупреждение и код возврата."""
+        self.runner.on(("git", "clone"), 128, "fatal: unable to access\n")
+        self.assertFalse(self.sw().stage_klipperscreen())
+        self.assertIn("не удалось клонировать %s" % self.env.klipperscreen_repo_url, self.err.getvalue())
+        self.assertEqual(self.runner.called("bash"), 0)
+        # clone не прерывает установку (check=False): иначе здесь было бы CommandError
+
+    def test_repo_without_script(self):
+        self.repo()
+        self.assertFalse(self.sw().stage_klipperscreen())
+        self.assertIn("нет %s: KlipperScreen не установлен" % self.script, self.err.getvalue())
+        self.assertEqual(self.runner.calls, [])
+
+    def test_script_fails(self):
+        self.repo(with_script=True)
+        self.runner.on(("bash", self.script), 1, "Unable to install dependencies, aborting install.\n")
+        sw = self.sw()
+        self.assertFalse(sw.stage_klipperscreen())
+        self.assertIn("KlipperScreen установить не удалось; позже: bash %s" % self.script, self.err.getvalue())
+        self.assertTrue(sw.ks_pending)          # скрипт запускался: тема KlipperScreen ставится и после сбоя
+
+    def test_script_rc0_without_unit(self):
+        """В скрипте нет set -e: после сбоя sudo посреди установки он завершается с кодом 0 - проверяем юнит."""
+        self.repo(with_script=True)
+        self.assertFalse(self.sw().stage_klipperscreen())
+        self.assertIn("служба KlipperScreen не создана (%s)" % self.unit, self.err.getvalue())
+
+    def test_dry_run(self):
+        r = FakeRunner(dry_run=True)
+        sw = self.sw(runner=r)
+        self.assertTrue(sw.stage_klipperscreen())
+        t = self.out.getvalue()
+        self.assertIn("[dry-run] git clone %s %s" % (self.env.klipperscreen_repo_url, self.ks), t)
+        self.assertIn("[dry-run] bash %s" % self.script, t)
+        self.assertEqual((r.calls, sw.ks_pending), ([], True))
+        self.assertEqual(self.err.getvalue(), "")
 
 
 class TestCanConfig(Sandbox):

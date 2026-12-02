@@ -41,9 +41,14 @@ class TestInstallWizard(WizardCase):
         self.assertIn("--skip-software", argv)
         self.assertIn("--skip-button", argv)
         self.assertIn("--skip-theme", argv)
+        self.assertIn("--skip-klipperscreen", argv)                # флажок KlipperScreen снят
         self.assertNotIn("--skip-flash", argv)
         self.assertIn("--dry-run", argv)
         self.assertNotIn("-y", argv)                          # мастер никогда не передаёт -y
+        # в сводке снятые этапы не показаны, ставимые - показаны
+        summary = next(c for c in self.fb.calls if c[0] == "msgbox" and "Эквивалент в терминале" in c[1][1])
+        self.assertNotIn("KlipperScreen (сенсорный экран)", summary[1][1])
+        self.assertIn("Прошивка плат", summary[1][1])
 
     def test_alps_flash_katapult_and_ask_variants(self):
         self.fb._answers = ["octopus-pro-h723", "none", "2", "katapult", "standard", ["flash"], [], True]
@@ -59,7 +64,7 @@ class TestInstallWizard(WizardCase):
 
     def test_heads_with_flash_options(self):
         self.fb._answers = ["octopus-pro-h723", "v2", "0", "dfu", "katapult", "skip",
-                            ["software", "flash", "config", "button", "theme"], [], True]
+                            ["software", "ks", "flash", "config", "button", "theme"], [], True]
         argv = self.wz.install()
         self.assertIsNotNone(argv)
         self.assertEqual(argv[argv.index("--heads") + 1], "v2")
@@ -68,6 +73,24 @@ class TestInstallWizard(WizardCase):
         self.assertEqual(argv[argv.index("--config-source") + 1], "skip")
         self.assertNotIn("--alps-flash", argv)                # датчиков нет - экрана способа ALPS нет
         self.assertNotIn("--dry-run", argv)
+        self.assertNotIn("--skip-klipperscreen", argv)        # KlipperScreen включён по умолчанию
+
+    def test_klipperscreen_follows_software_stage(self):
+        """Флажок «KlipperScreen» входит в этап ПО: этап ПО снят - KlipperScreen не ставится, даже если
+        флажок оставлен; в чек-листе он второй, включён."""
+        self.fb._answers = ["octopus-pro-h723", "none", "0", "standard", ["ks", "flash", "theme"], [], True]
+        argv = self.wz.install()
+        self.assertIsNotNone(argv)
+        self.assertIn("--skip-software", argv)
+        self.assertIn("--skip-klipperscreen", argv)
+        items = self.fb.calls[4][1][2]                         # экран «Этапы установки»
+        self.assertEqual([t for t, _, _ in items], ["software", "ks", "flash", "config", "button", "theme"])
+        self.assertEqual([on for _, _, on in items], [True] * 6)
+        self.assertEqual(items[1][1], "KlipperScreen (сенсорный экран)")
+        self.fb._answers = ["octopus-pro-h723", "none", "0", "standard", ["software", "ks", "theme"], [], True]
+        self.wz.install()
+        summary = next(c for c in reversed(self.fb.calls) if c[0] == "msgbox" and "Эквивалент в терминале" in c[1][1])
+        self.assertIn("KlipperScreen (сенсорный экран)", summary[1][1])
 
     def test_cancel_at_first_screen(self):
         self.fb._answers = [None]

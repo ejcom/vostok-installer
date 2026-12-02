@@ -969,7 +969,9 @@ class KlipperScreenTheme:
         if not glob.glob(str(self.src / "fonts" / self.FONT_GLOB)):
             raise VostokError("нет шрифта Tektur в %s/fonts" % self.src)
         if not (self.styles_dir / self.BASE_THEME / "images").is_dir():
-            raise VostokError("нет %s: KlipperScreen не установлен? (--ks-dir)" % (self.styles_dir / self.BASE_THEME))
+            raise VostokError("нет %s: KlipperScreen не установлен (ставит мастер установки — этап «Пакеты и "
+                              "KIAUH/Klipper/Moonraker/Fluidd»; --ks-dir — другой каталог)"
+                              % (self.styles_dir / self.BASE_THEME))
         if not shutil.which("fc-cache"):
             ui.warn("нет fc-cache (fontconfig): шрифт Tektur может не подхватиться")
         if self.dst.is_dir() and not self.is_ours() and not o.force:

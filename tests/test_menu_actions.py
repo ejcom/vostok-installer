@@ -52,6 +52,15 @@ class TestArgvBuilders(unittest.TestCase):
                                        "--skip-software", "--skip-config", "--skip-button",
                                        "--skip-theme", "--reflash", "--upgrade", "--dry-run"])
 
+    def test_install_klipperscreen_flag(self):
+        """KlipperScreen ставится по умолчанию (флага нет); снятый флажок мастера - --skip-klipperscreen."""
+        self.assertNotIn("--skip-klipperscreen", InstallArgs().argv())
+        self.assertNotIn("--skip-klipperscreen", InstallArgs(stages={"ks": True}).argv())
+        self.assertEqual(InstallArgs(stages={"ks": False, "software": False}).argv(),
+                         ["--skip-software", "--skip-klipperscreen"])
+        self.assertEqual(InstallArgs(stages={"ks": False, "flash": False}).argv(),
+                         ["--skip-klipperscreen", "--skip-flash"])
+
     def test_flash_only_variants(self):
         base = InstallArgs(main="octopus-pro-h723", heads="v2", alps="1", heads_flash="dfu", alps_flash="dfu")
         main = flash_only_args("main", base).argv()

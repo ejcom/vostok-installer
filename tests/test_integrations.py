@@ -422,7 +422,9 @@ class KsThemeTest(Base):
         o = ig.KsThemeOptions(printer_data=str(self.pd), ks_dir=str(self.dir / "nope"), font_dir=str(self.fonts))
         with self.assertRaises(VostokError) as e:
             self.call(ig.KlipperScreenTheme(o, runner=self.runner).run)
-        self.assertIn("KlipperScreen не установлен? (--ks-dir)", str(e.exception))
+        # KlipperScreen с 1.13 ставит сам установщик - в ошибке подсказка, где
+        self.assertIn("KlipperScreen не установлен (ставит мастер установки — этап «Пакеты и KIAUH/Klipper/Moonraker/Fluidd»",
+                      str(e.exception))
 
 
 class ButtonTest(Base):
