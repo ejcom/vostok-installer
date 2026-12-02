@@ -6,6 +6,8 @@
 
 In Fluidd: ⏻ (top right) → `mcu-update` → Start. The script updates the Klipper branch (`git fast-forward`, no KIAUH and no sudo password), builds the firmware, flashes all boards through katapult (USB and CAN; the Octopus bridge last) and checks that the firmware versions match the host. If there is nothing to update it says so. Log: `~/printer_data/logs/klipper_mcu_update.log`.
 
+The klipper branch is a custom one: the reference for updates is its own upstream, not Klipper mainline. If the branch has local commits missing from upstream (after a rebase these are old versions of the same branch's commits), the button (headless) does not decide for you: the host update is skipped with a warning and the MCU flashing continues; in a terminal the script asks whether to accept the branch upstream (`git reset --hard @{u}`, local commits will be discarded).
+
 From a terminal:
 
 ```bash

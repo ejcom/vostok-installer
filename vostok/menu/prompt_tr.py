@@ -34,6 +34,8 @@ EXACT: Dict[str, str] = {
     "Платы голов:": "Toolhead boards:",
     "Продолжить с этим планом?": "Continue with this plan?",
     "Продолжить?": "Continue?",
+    "Принять апстрим ветки: git reset --hard @{u}? Локальные коммиты будут удалены (список выше)":
+        "Accept the branch upstream: git reset --hard @{u}? Local commits will be discarded (list above)",
     "Тип драйверов:": "Driver type:",
     # --- варианты меню повтора прошивки (flashing.MENU_*)
     "Повторить": "Retry",
