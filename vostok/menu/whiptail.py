@@ -86,6 +86,18 @@ def _c_utf8_available() -> bool:
     return ok
 
 
+def msg_box_size(text: str, rows: int, cols: int, min_w: int = 40) -> Tuple[int, int, int]:
+    """(высота, ширина, строк текста после переноса) окна-сообщения (msgbox/yesno).
+
+    Та же математика, что у DialogBackend._geom_msg, но чистая функция: prompts.py считает по ней
+    бюджет строк (вопрос + хвост вывода этапа), не имея экземпляра бэкенда. Высота окна ограничена
+    терминалом, а msgbox/yesno не прокручиваются - всё, что ниже lines+6, теряется."""
+    max_w = max(20, cols - 2)
+    w = min(max_w, max(min_w, max([disp_width(ln) for ln in text.split("\n")] or [0]) + 4))
+    lines = len(wrap(text, max(10, w - 4)))
+    return max(6, min(rows - 1, lines + 6)), w, lines
+
+
 class DialogBackend:
     """Одна реализация для whiptail и dialog (различаются только имена опций не были нужны:
     оба принимают --ok-button/--cancel-button/--yes-button/--no-button, проверено на 0.52.21/1.3)."""
@@ -157,12 +169,7 @@ class DialogBackend:
 
     def _geom_msg(self, text: str, min_w: int = 40) -> Tuple[int, int]:
         """(высота, ширина) окна с текстом: текст переносится заранее, размеры зажаты в терминал."""
-        rows, cols = self.term.size()
-        max_w = max(20, cols - 2)
-        w = min(max_w, max(min_w, max([disp_width(ln) for ln in text.split("\n")] or [0]) + 4))
-        lines = wrap(text, max(10, w - 4))
-        h = min(rows - 1, len(lines) + 6)
-        return max(6, h), w
+        return msg_box_size(text, *self.term.size(), min_w)[:2]
 
     def _geom_menu(self, text: str, labels: Sequence[str], n_items: int,
                    *, check: bool = False) -> Tuple[int, int, int]:

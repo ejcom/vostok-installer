@@ -89,15 +89,23 @@ skipping the board.
 1. The dialog closes and the screen clears: everything is visible as in a regular console
    (`== Stage ==`, apt and build output, `>>>` hints).
 2. Installer questions («Continue with this plan?», «put the board into DFU» pauses, the retry
-   menu after a flashing failure) appear as **dialog windows**, not as console lines.
-3. When it finishes, a window shows the result and the tail of the output (apt, git and KIAUH
-   output does not land in the tail — it is on the screen and in the stage log); if the command
-   has a log file, opening it is offered.
-4. Then you are back at the same place in the menu.
+   menu after a flashing failure) appear as **dialog windows**, not as console lines. A window is
+   drawn over the screen and hides the stage output while it is open, so a question comes with
+   its context: every window carries the stage title, and a yes/no question shows the last 5
+   lines of the stage output underneath it.
+3. Before the questions that rely on what was printed above (the install plan, enabling a module
+   with conflicting pins, choosing another electronics file, the update plan) a scrollable window
+   **«Stage output before the question»** opens first: the latest lines on top, the whole output
+   below. `Tab` → `Enter` or `Esc` closes it and the question itself follows — no more answering
+   blind.
+4. When it finishes, a window shows the result and the tail of the output (apt and the button and
+   theme scripts land in the tail and in the stage log; git and KIAUH output stays on the screen
+   only); if the command has a log file, opening it is offered.
+5. Then you are back at the same place in the menu.
 
 ![Run confirmation](img/menu/en/confirm.png)
 
-![A question during the action](img/menu/en/question.png)
+![A question during the action: stage title and the last lines of the output under the question](img/menu/en/question.png)
 
 ![Action result](img/menu/en/result.png)
 
@@ -107,6 +115,10 @@ skipping the board.
 once per action. Ctrl-C during an action stops the action and returns to the menu with an
 «Interrupted» window; inside a whiptail dialog Ctrl-C does not work (whiptail swallows it) —
 use `Esc` and Tab-Tab-Enter to leave a dialog.
+
+The «Stage output before the question» window and the action result scroll (`↑`/`↓`, `PgUp`/`PgDn`,
+`Home`/`End`). The pin-conflict and config-problem lists the installer prints before a question
+also go to the stage log.
 
 ## Languages
 
@@ -132,8 +144,10 @@ your computer).
 ## Keys
 
 `↑`/`↓` — select an item, `Enter` — OK, `Esc` (or Tab-Tab-Enter) — back/exit, space — toggle a
-checkbox. In scrollable windows (action result, log) the focus starts in the text: press `Tab`
-to reach the button, then `Enter`. On installer questions `Esc` means «cancel»: «No» on
+checkbox. In scrollable windows (stage output before a question, action result, log) the focus
+starts in the text: press `Tab` to reach the button, then `Enter`; `Esc` in the «Stage output
+before the question» window just closes it — the question follows. On installer questions `Esc`
+means «cancel»: «No» on
 confirmations, «Skip DFU» on hardware pauses, «Abort the install» in the flashing retry menu.
 In terminals without escape-sequence support (old `screen` without `-U`) see
 [troubleshooting](troubleshooting.en.md).

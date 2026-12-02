@@ -176,6 +176,26 @@ class TestForm(unittest.TestCase):
         h, w = int(box[2]), int(box[3])
         self.assertTrue(6 <= h <= 11 and 20 <= w <= 38, (h, w))
 
+    def test_msg_box_size_matches_wrap_and_geom(self):
+        """Чистая функция геометрии (по ней prompts считает бюджет строк): та же математика,
+        что у _geom_msg; возвращает и число строк текста после переноса."""
+        text = "строка\n" + "x" * 100 + "\nконец"
+        h, w, lines = whiptail.msg_box_size(text, 24, 80)
+        self.assertEqual((h, w), (min(23, lines + 6), 78))
+        self.assertEqual(lines, len(wrap(text, 74)))
+        h2, w2, lines2 = whiptail.msg_box_size(text, 24, 40)
+        self.assertEqual((h2, w2, lines2), (min(23, len(wrap(text, 34)) + 6), 38, len(wrap(text, 34))))
+        self.assertEqual(whiptail.msg_box_size("короткий", 10, 80), (7, 40, 1))
+        backend, term, _, _ = make_backend()
+        self.assertEqual(backend._geom_msg(text), whiptail.msg_box_size(text, *term.size())[:2])
+
+    def test_yesno_title_in_argv(self):
+        backend, _, procs, _ = make_backend()
+        backend.yesno("Установка VOSTOK (мастер)", "Продолжить?")
+        argv = procs[0][0]
+        self.assertLess(argv.index("--title"), argv.index("--yesno"))
+        self.assertEqual(argv[argv.index("--title") + 1], "Установка VOSTOK (мастер)")
+
     def test_env_locale_override(self):
         saved = {k: os.environ.get(k) for k in ("LC_ALL", "LC_CTYPE", "LANG")}
         try:

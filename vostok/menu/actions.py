@@ -1,7 +1,8 @@
 """Связка меню с существующими командами: окружение (Facts), запуск этапа, сборка argv, статусы.
 
 Этап = вызов готовой точки входа (install.main / update.main / ...) на обычном экране: вывод идёт
-на терминал и в буфер для окна-итога, вопросы потоков показываются окнами (prompts.routed).
+на терминал и в буфер для окна-итога, вопросы потоков показываются окнами (prompts.routed) с
+контекстом этапа - заголовок и последние строки вывода, чтобы вопрос не оставался «вслепую».
 Никакого sudo/Runner вне run_stage: пароль sudo и интерактивный KIAUH всегда видят настоящий
 терминал. Статусы меню - только чтение файлов и readonly-команды.
 """
@@ -28,6 +29,7 @@ from .whiptail import Backend
 
 
 BUTTON_UNIT = "/etc/systemd/system/mcu-update.service"
+FULL_TAIL = 40      # строк вывода этапа сверху прокручиваемого окна перед критичным вопросом
 
 
 @dataclass
@@ -107,6 +109,9 @@ def run_stage(app: MenuApp, backend: Backend, term: TerminalState, title: str, f
               *, capture: bool = False, dry_run: bool = False, log_file: str = "") -> StageResult:
     """Выполнить fn() как этап: обычный экран, вывод - на экран и в буфер, вопросы - окнами.
 
+    Вопросы потоков идут с контекстом этапа (prompts.StageContext): заголовок этапа в окне,
+    последние строки вывода под вопросом, перед критичными вопросами - прокручиваемое окно
+    всего вывода (окна рисуются в альтернативном экране и скрывают сам вывод).
     capture=True: вывод не на экран, а сразу в прокручиваемое окно (режимы «только чтение»).
     Восстанавливает stdio, ui.* и termios даже при исключении; после - окно с итогом.
     """
@@ -120,10 +125,21 @@ def run_stage(app: MenuApp, backend: Backend, term: TerminalState, title: str, f
     if not capture:
         real_out.write(i18n.tr("stage.header", title=i18n.tr(title)) + "\n")
         real_out.flush()
+
+    # контекст окон-вопросов: окна рисуются в альтернативном экране и скрывают вывод этапа,
+    # поэтому вопросы получают заголовок этапа и последние строки вывода (см. prompts.StageContext)
+    def stage_lines() -> List[str]:
+        return [ln for ln in strip_ansi(buf.getvalue()).split("\n") if ln.strip()]
+
+    def stage_full() -> str:
+        return app.tail_first(strip_ansi(buf.getvalue()).strip("\n"), FULL_TAIL)
+
+    stage_ctx = prompts.StageContext(title=i18n.tr(title), lines=stage_lines, full=stage_full,
+                                     size=app.term_size, show_full=app.show_scrollable)
     try:
         with contextlib.redirect_stdout(Tee(real_out, buf) if not capture else buf), \
                 contextlib.redirect_stderr(Tee(real_err, buf) if not capture else buf), \
-                prompts.routed(backend, prompts.translate_en):
+                prompts.routed(backend, prompts.translate_en, ctx=stage_ctx):
             try:
                 rc = fn() or 0
             except VostokError as e:

@@ -112,6 +112,11 @@ _STRINGS: Dict[str, Dict[str, str]] = {
     "stage.no_output": {"ru": "(вывода нет)", "en": "(no output)"},
     "stage.open_log": {"ru": "Открыть журнал?", "en": "Open the log file?"},
     "stage.head_below": {"ru": "··· ниже — начало вывода ···", "en": "··· the start of the output continues below ···"},
+    "stage.tail": {"ru": "··· последние строки вывода этапа ···", "en": "··· last lines of the stage output ···"},
+    "stage.full_title": {"ru": "Вывод этапа перед вопросом", "en": "Stage output before the question"},
+    # подсказка - одна строка: на низком терминале (40x12) в прокручиваемом окне всего 4 строки текста
+    "stage.full_head": {"ru": "Esc или Tab → Enter — к вопросу.",
+                        "en": "Esc or Tab → Enter — to the question."},
     # --- мастер установки
     "wz.ask": {"ru": "спросить по ходу работы", "en": "ask during the run"},
     "wz.main_board": {"ru": "Главная плата", "en": "Main board"},

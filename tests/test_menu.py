@@ -154,6 +154,27 @@ class TestTextWindows(unittest.TestCase):
         app.show_text("about.title", "привет")
         self.assertEqual(fb.calls[0][0], "msgbox")
 
+    def test_scrollable_short_text_opens_textbox_and_cleans_up(self):
+        """show_scrollable - прокручиваемое окно даже для короткого текста (вывод этапа перед вопросом)."""
+        fb = FakeBackend()
+        app = MenuApp(fb)
+        paths = []
+        real_textbox = fb.textbox
+
+        def spy(title, path):
+            paths.append(path)
+            with open(path, encoding="utf-8") as f:
+                self.assertEqual(f.read(), "план 1\nплан 2\n")
+            real_textbox(title, path)
+        fb.textbox = spy
+        app.show_scrollable("stage.full_title", "план 1\nплан 2")
+        self.assertEqual(fb.calls[0][0], "textbox")
+        self.assertEqual(fb.calls[0][1][0], "Вывод этапа перед вопросом")
+        self.assertFalse(os.path.isfile(paths[0]))           # временный файл удалён
+
+    def test_term_size(self):
+        self.assertEqual(MenuApp(FakeBackend(size=(30, 100))).term_size(), (30, 100))
+
     def test_long_text_textbox_temp_removed(self):
         fb = FakeBackend()
         app = MenuApp(fb)

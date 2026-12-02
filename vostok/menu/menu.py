@@ -65,6 +65,10 @@ class MenuApp:
                 pass
         return 24, 80
 
+    def term_size(self) -> Tuple[int, int]:
+        """(строки, колонки) терминала — для действий (контекст окон-вопросов этапа)."""
+        return self._term_size()
+
     def choose(self, title: str, items: Sequence[Tuple[str, str]], default: Optional[str] = None,
                text: str = "") -> Optional[str]:
         """Окно выбора одного варианта (для мастеров); None - Cancel/Esc."""
@@ -96,6 +100,11 @@ class MenuApp:
         if len(lines) <= max(4, rows - 7):
             self.backend.msgbox(i18n.tr(title), text, ok=i18n.tr(ok))
             return
+        self.show_scrollable(title, text)
+
+    def show_scrollable(self, title: str, text: str) -> None:
+        """Прокручиваемое окно с текстом (временный файл + --scrolltext) — даже если текст короткий:
+        так показывают вывод этапа перед вопросом, где нужна прокрутка, а не msgbox."""
         fd, tmp = tempfile.mkstemp(prefix="vostok-menu-", suffix=".txt")
         try:
             with os.fdopen(fd, "w", encoding="utf-8") as f:

@@ -152,6 +152,63 @@ class TestRunStage(Sandbox):
         self.assertIn("строка _echo", res.text)
         self.assertIn("строка ui", self.out.getvalue())     # живой вывод остался на экране
 
+    def test_question_gets_stage_tail_and_title(self):
+        """Критичный вопрос («Продолжить с этим планом?»): сначала прокручиваемое окно всего вывода
+        этапа, затем окно да/нет с заголовком этапа и последними 5 строками вывода под вопросом."""
+        def flow(argv):
+            for i in range(8):
+                ui.info("план %d" % i)
+            self.assertTrue(ui.ask_yn("Продолжить с этим планом?", "y"))
+            return 0
+        backend = FakeBackend(answers=[True])
+        shown = []
+        real_textbox = self.app.backend.textbox
+
+        def spy(title, path):
+            with open(path, encoding="utf-8") as f:
+                shown.append((title, f.read()))
+            real_textbox(title, path)
+        self.app.backend.textbox = spy
+        with mock.patch.dict(CALLS, {"install": flow}):
+            run_stage(self.app, backend, self.term, "menu.inst.wizard", lambda: CALLS["install"]([]))
+        kinds = [c[0] for c in self.app.backend.calls]
+        self.assertEqual(kinds, ["textbox", "msgbox"])       # вывод перед вопросом, затем итог этапа
+        self.assertEqual(shown[0][0], "Вывод этапа перед вопросом")
+        for i in range(8):                                    # весь план, не только хвост
+            self.assertIn("план %d" % i, shown[0][1])
+        self.assertEqual([c[0] for c in backend.calls], ["yesno"])
+        title, text = backend.calls[0][1]
+        self.assertEqual(title, "Установка VOSTOK (мастер)")
+        self.assertEqual(text, "Продолжить с этим планом?\n\n··· последние строки вывода этапа ···\n"
+                              "план 3\nплан 4\nплан 5\nплан 6\nплан 7")
+
+    def test_plain_question_tail_only(self):
+        """Обычный вопрос: заголовок этапа + последние строки вывода (stdout и stderr) под вопросом."""
+        def flow(argv):
+            ui.info("строка вывода 1")
+            ui.warn("текст предупреждения")
+            self.assertFalse(ui.ask_yn("Обычный вопрос?", "n"))
+            return 0
+        backend = FakeBackend(answers=[False])
+        with mock.patch.dict(CALLS, {"install": flow}):
+            run_stage(self.app, backend, self.term, "menu.fw.update", lambda: CALLS["install"]([]))
+        self.assertEqual(backend.calls[0][0], "yesno")
+        self.assertEqual(backend.calls[0][1][:2], (
+            i18n.tr("menu.fw.update"),
+            "Обычный вопрос?\n\n··· последние строки вывода этапа ···\nстрока вывода 1\nВНИМАНИЕ: текст предупреждения"))
+
+    def test_pause_window_has_stage_title_only(self):
+        """Пауза DFU: инструкции самодостаточны - окно получает только заголовок этапа."""
+        def flow(argv):
+            ui.info("шум")
+            ui.pause_hw("Переведите плату в DFU и нажмите Enter.")
+            return 0
+        backend = FakeBackend()
+        with mock.patch.dict(CALLS, {"install": flow}):
+            run_stage(self.app, backend, self.term, "menu.inst.wizard", lambda: CALLS["install"]([]))
+        self.assertEqual(backend.calls[0][:2], ("msgbox", ("Установка VOSTOK (мастер)",
+                                                           "Переведите плату в DFU и нажмите Enter.")))
+
     def test_tee_output_captured(self):
         def flow(argv):
             sys.stdout.write("поток dfu-util\n")
