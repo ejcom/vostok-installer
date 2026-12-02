@@ -19,16 +19,16 @@ cd vostok-installer
 ./configure_vostok.sh --dry-run     # config setup only, no installation or flashing
 ```
 
-Keep the installer directory in place: the update button runs the scripts from it. With `VOSTOK_CFG_LOCAL=auto` (the default) the installer looks for the printer configuration in a vostok_configuration clone: first in the directory above the installer (the former `vostok_configuration/installer` layout; handy for testing forks and PRs), then in `../vostok_configuration` (two clones side by side, for example `~/vostok-installer` and `~/vostok_configuration`); a candidate must contain `printer.cfg` and `printer_base.cfg`, otherwise it is skipped. Without a clone `main` is downloaded. `VOSTOK_CFG_LOCAL=0` forces the download, `VOSTOK_CFG_LOCAL=/path` uses your own directory.
+Keep the installer directory in place: the update button runs the scripts from it. The printer configuration is downloaded from the author's repository [dmitry-sorkin/vostok_configuration](https://github.com/dmitry-sorkin/vostok_configuration) (the `main` branch) — the author keeps improving the configs, a local clone can be stale. To use your own directory (a fork, a PR, offline work) set `VOSTOK_CFG_LOCAL=/path`; `VOSTOK_CFG_LOCAL=auto`/`0` (the default) always downloads; the directory must contain `printer.cfg` and `printer_base.cfg`.
 
 ## What the installer does
 
 1. Checks and packages (`apt`: git, dfu-util, gcc-arm-none-eabi, python3-serial, etc.).
-2. KIAUH → Klipper (`dmbutyugin/klipper` fork, `generic-cartesian` branch), Moonraker, Fluidd; the `gcode_shell_command` extension; katapult. If `~/klipper` exists but is not the fork, it offers to switch it.
+2. KIAUH → Klipper (`dmbutyugin/klipper` fork, `generic-cartesian` branch), Moonraker, Fluidd; the `gcode_shell_command` extension; katapult. If `~/klipper` exists but is not the fork, it offers to switch it. Then a separate stage — **KlipperScreen** for the touchscreen (the default; opt out with `--skip-klipperscreen`; `--skip-software` does not skip it — that is how KlipperScreen is added to a finished printer): the repository and its own install script run without questions — X11, a standalone service, NetworkManager left alone; it takes a few minutes (X11 and build packages, the Python environment). An already installed KlipperScreen is left alone. If it fails, you get a warning and the installation goes on. What the script changes on the system: [If something does not work](troubleshooting.en.md#klipperscreen-did-not-install).
 3. Detects the boards (`/dev/serial/by-id`, DFU mode, USB-CAN bridge), asks about what cannot be detected (mainboard, toolhead boards, number of ALPS) and shows the plan. If several registry boards share the detected chip (for example H723 on the Octopus Pro, Manta M8P v2.0 and Spider v3), it asks which one you have; the default is the board from the previous `devices.tsv`, otherwise the one verified on hardware; with `-y` and no `devices.tsv` entry the installer stops here and requires `--main <id>`. For boards without a USB-CAN bridge combined with CAN toolhead boards the installer refuses before flashing (use `--heads none`); for boards not verified on hardware the plan carries a warning.
 4. With toolhead boards, configures `can0` (`/etc/network/interfaces.d/can0`, 1 Mbit, `txqueuelen 128`).
 5. Flashes the boards one by one and tells you what to do by hand at each step:
-   - **ALPS**: BOOT + RESET → DFU → katapult → Klipper;
+   - **ALPS** — method of your choice (`--alps-flash`): **`dfu` — katapult and Klipper in a single DFU session (the default, also with `-y`)**: BOOT + RESET → DFU → katapult and Klipper are written back to back with no reboots and no `flashtool.py`; one DFU entry per sensor is enough. **`katapult`** — katapult over DFU, then Klipper through katapult (after katapult press RESET twice quickly; if katapult is already on the board, answer `s` at the DFU prompt);
    - **toolhead boards** — method of your choice (`--heads-flash`):
      - **`dfu` — "on the bench" (the default, also with `-y`)**: one board at a time, connected over USB only, BOOT0/BOOT + RESET → DFU → katapult and Klipper in a single session. No 24 V and no CAN needed, so every board can be flashed before it goes into the printer. The `canbus_uuid` cannot be queried without a bus, so the installer reads the chip UID over DFU and computes `canbus_uuid` with the same algorithm as the firmware; the bridge UUID is computed from the Octopus USB serial. These values go to `printer.cfg` and `devices.tsv` but are **not verified on the bus**: after installing the electronics in the printer, apply 24 V and run `./install_vostok.sh --check-can` (see below). If the UID could not be read, `printer.cfg` keeps `ЗАПОЛНИТЕ`;
      - **`can` — for an assembled printer**: BOOT0/BOOT + RESET → DFU → katapult, then Klipper over CAN, verified with `canbus_query.py`. **A 24 V supply and CAN connections of the toolhead boards and the Octopus are required** — the installer warns about this before flashing starts;
@@ -42,8 +42,10 @@ Keep the installer directory in place: the update button runs the scripts from i
    - **generate your own**: a blank template without boards and drivers + presets of the detected boards + a driver wizard; pins and parameters are taken from your current config, or from the stock main on a clean H723 installation;
    - **skip editing** (only if `printer.cfg` already exists, the default): only the missing `[mcu …]` sections are added.
 
+   Before writing, the installer checks that every pin of the final `printer.cfg` references a `[mcu …]` section the config will have: an unsuitable file (for example, one built for head boards in a scheme without heads; such files are marked “для схемы с платами голов” in the menu) is not written — you are asked to choose another one. Details: [CONFIGURATOR.en.md](../CONFIGURATOR.en.md).
+
    Then it asks about optional modules (for example `chamber_heater.cfg`) and checks for pin conflicts. Details and all rules: [CONFIGURATOR.en.md](../CONFIGURATOR.en.md). Files are copied to `~/printer_data/config`, previous ones are saved as `*.bak-<date>`.
-7. Starts Klipper, checks the firmware versions and installs the update button and the Fluidd theme.
+7. Starts Klipper, checks the firmware versions and installs the update button, the Fluidd theme and — if KlipperScreen is installed or was installed by this run — its theme too (then it restarts KlipperScreen, so the theme is on the screen right away).
 
 Do by hand afterwards: check `electronics_*.cfg` against your wiring (for a generated file: fill in the pins marked `ЗАПОЛНИТЕ` and review the blocks marked `СВЕРЬТЕ`), check the toolhead thermistors (hold a thermistor with your fingers — the temperature should rise on the right head, otherwise swap the `T0…`/`T1…` sections), and for ALPS add `[load_cell_probe]` and run `LOAD_CELL_CALIBRATE`.
 
@@ -55,6 +57,7 @@ Do by hand afterwards: check `electronics_*.cfg` against your wiring (for a gene
 | `--list-boards` | print the registry boards (id, chip, USB-CAN bridge, verified on hardware) and exit |
 | `--heads none\|v1.3\|v2\|ebb42` | toolhead boards (`--h36` is the old name); the id and aliases of registry toolhead boards (`ROLE=head`) are also accepted, but heads without an electronics template (`ebb36-v1.0`, `ebb-gen2`, `sht36-v2`) are rejected with an error, see [hardware.en.md](hardware.en.md#toolhead-boards) |
 | `--heads-flash dfu\|can` | how to flash toolhead boards: `dfu` — "on the bench", katapult and Klipper over USB without 24 V or CAN (the default, also with `-y`); `can` — katapult over DFU, Klipper over CAN (24 V and CAN cables required) |
+| `--alps-flash dfu\|katapult` | how to flash the ALPS sensors: `dfu` — katapult and Klipper together over DFU (the default, also with `-y`); `katapult` — katapult over DFU, then Klipper through katapult |
 | `--check-can` | after installing the electronics in the printer: read `canbus_uuid` from the CAN bus (24 V required), compare with the computed values, fix `devices.tsv` and `printer.cfg`, restart Klipper; flashes nothing |
 | `--alps 0\|1\|2` | number of ALPS |
 | `--config-source standard\|user\|generate\|skip` | config source: repository root, `user_configs/`, generate your own (blank template + presets of the detected boards + driver wizard) or skip editing (only add missing `[mcu …]` sections to an existing `printer.cfg`) |
@@ -66,10 +69,11 @@ Do by hand afterwards: check `electronics_*.cfg` against your wiring (for a gene
 | `--only-detect` | only detect boards and show the plan |
 | `--dry-run` | show steps and commands, change nothing |
 | `--skip-software` / `--skip-flash` / `--skip-config` / `--skip-button` / `--skip-theme` | skip a stage |
+| `--skip-klipperscreen` | do not install KlipperScreen (the touchscreen) — it is a separate stage, `--skip-software` does not skip it; the theme is still installed for an existing KlipperScreen. The KlipperScreen directory is the `KS_DIR` variable (`~/KlipperScreen` by default) |
 | `--skip-board BOARD` | do not flash an already flashed board: `alps`, `alps0`, `alps1`, `main` or `heads` (repeatable) |
 | `--reflash` | do not offer to skip, flash every board again |
 | `--upgrade` | `apt upgrade` before installing |
-| `-V`, `--version` | print the installer version (current: 1.3, file `VERSION`) |
+| `-V`, `--version` | print the installer version (current: 1.13, file `VERSION`) |
 | `-y` | no questions where a default exists (hardware steps still wait for Enter) |
 
 Log: `~/printer_data/logs/vostok_install.log`. The installation is repeatable: finished stages are skipped.

@@ -76,7 +76,7 @@ Values for the `[mcu …]` blocks (serial and `canbus_uuid`) come in this order:
 
 | Menu item | What it does |
 |---|---|
-| **Standard (main root)** | copies `electronics_*.cfg` from the repository root (maintained by the author) |
+| **Standard: stock main (replaces your electronics)** | copies `electronics_*.cfg` from the repository root (maintained by the author) |
 | **User (user_configs)** | copies one of the `user_configs/` files; check the wiring diagram at the top of the file before use: a wrong wiring can damage the electronics |
 | **Generate your own config** | builds a file from the blank template without boards and drivers and the presets of the detected boards, see below |
 | **Skip editing the config** | available if `printer.cfg` already exists and selected **by default**; adds only the missing `[mcu …]` sections, see the next section |
@@ -84,6 +84,8 @@ Values for the `[mcu …]` blocks (serial and `canbus_uuid`) come in this order:
 For the first three items `printer.cfg`, `printer_base.cfg`, `chamber_heater.cfg`, the chosen `electronics_*.cfg` and `postprocessing/` are copied; `printer.cfg` gets the detected `[mcu]`, `[mcu T0CB]`/`[mcu T1CB]` (`T0_EBB`/`T1_EBB` for EBB42) and `[mcu alps]`/`[mcu alps_t1]`. The file can be given directly: `--electronics NAME.cfg`, the source with `--config-source standard|user|generate|skip`.
 
 Without a terminal and without `--config-source`, an existing `printer.cfg` leads to “Skip” (the config is not replaced).
+
+**Validation before writing.** The final `printer.cfg` (with the replaced `[mcu …]` sections and the new include) is assembled in memory, and every pin in it and the included files is checked against the `[mcu …]` sections that will actually be there. If the file references boards the config does not have (for example, `T0CB`/`T1CB` in a scheme without head boards), the config is **not written**: the installer prints which sections are missing and which sections use those pins, then offers to choose another file (with `-y` or without a terminal — an error, with `--dry-run` — a warning). In a scheme without head boards, files built for head boards (`T0…`/`T1…` pins or names like `*_2xH36*`) are marked “(для схемы с платами голов)” in the menu and are never the default. In “Skip” mode the installer warns if the existing `printer.cfg` already has pins referencing missing `[mcu …]` sections.
 
 ## “Skip” mode
 
@@ -273,7 +275,7 @@ Example: with heads without toolhead boards the head thermistors sit on `PF4`/`P
 | `-V`, `--version` | installer version (file `VERSION`) |
 | `-h`, `--help` | help |
 
-Environment variables: `PRINTER_DATA`, `VOSTOK_CFG_LOCAL` (default `auto`: files come from a `vostok_configuration` clone — the directory above the installer or `../vostok_configuration`; without a clone `main` is downloaded; `0` always downloads `main`; a path uses your own directory), `VOSTOK_CFG_TARBALL` (URL of the configuration archive).
+Environment variables: `PRINTER_DATA`, `VOSTOK_CFG_LOCAL` (by default the configuration is downloaded from the author's repository dmitry-sorkin/vostok_configuration, the `main` branch — the author keeps improving the configs; `auto`/`0`/`no`/`off` and an unset variable mean the same; a path uses your own directory — a fork, a PR, offline work), `VOSTOK_CFG_TARBALL` (URL of the configuration archive).
 
 The script exits with code 1 on an error (no `python3`, no `printer_data` directory, generating or writing a file failed) and with 0 otherwise, including when there are warnings.
 

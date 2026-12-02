@@ -26,8 +26,9 @@ $ configure_vostok.sh --help
   -V, --version         показать версию установщика
   -h, --help            эта справка
 
-Переменные окружения: PRINTER_DATA, VOSTOK_CFG_LOCAL (по умолчанию auto: клон vostok_configuration,
-в котором лежит установщик, или ../vostok_configuration; 0 - всегда скачивать конфигурацию, ПУТЬ - свой каталог).
+Переменные окружения: PRINTER_DATA, VOSTOK_CFG_LOCAL (по умолчанию конфигурация скачивается из
+репозитория автора dmitry-sorkin/vostok_configuration, main; auto и 0 - то же самое,
+ПУТЬ - взять конфигурацию из своего каталога).
 $ configure_vostok.sh -V
 # rc=0
 VOSTOK installer 1.3a
@@ -58,8 +59,9 @@ $ configure_vostok.sh --no-such-option
   -V, --version         показать версию установщика
   -h, --help            эта справка
 
-Переменные окружения: PRINTER_DATA, VOSTOK_CFG_LOCAL (по умолчанию auto: клон vostok_configuration,
-в котором лежит установщик, или ../vostok_configuration; 0 - всегда скачивать конфигурацию, ПУТЬ - свой каталог).
+Переменные окружения: PRINTER_DATA, VOSTOK_CFG_LOCAL (по умолчанию конфигурация скачивается из
+репозитория автора dmitry-sorkin/vostok_configuration, main; auto и 0 - то же самое,
+ПУТЬ - взять конфигурацию из своего каталога).
 ОШИБКА: неизвестная опция: --no-such-option
 @@@@ CASE help/install_fluidd_button
 $ install_fluidd_button.sh --help
@@ -146,6 +148,7 @@ $ install_klipperscreen_theme.sh --help
 
   --ks-dir DIR        каталог KlipperScreen (по умолчанию ~/KlipperScreen)
   --printer-data DIR  каталог printer_data (по умолчанию ~/printer_data)
+  --lang ru|en        язык KlipperScreen (по умолчанию VOSTOK_UI_LANG из окружения, иначе ru)
   --no-activate       только установить тему и шрифт, в KlipperScreen.conf не писать
   --force             перезаписать чужой каталог styles/vostok и сменить уже выбранную другую тему
   --uninstall         удалить тему и шрифт, вернуть тему material-dark
@@ -154,7 +157,7 @@ $ install_klipperscreen_theme.sh --help
   -V, --version       показать версию установщика
   -h, --help          эта справка
 
-Переменные окружения: PRINTER_DATA, KS_DIR, FONT_DIR.
+Переменные окружения: PRINTER_DATA, KS_DIR, FONT_DIR, VOSTOK_UI_LANG.
 $ install_klipperscreen_theme.sh -V
 # rc=0
 VOSTOK installer 1.3a
@@ -164,6 +167,7 @@ $ install_klipperscreen_theme.sh --no-such-option
 
   --ks-dir DIR        каталог KlipperScreen (по умолчанию ~/KlipperScreen)
   --printer-data DIR  каталог printer_data (по умолчанию ~/printer_data)
+  --lang ru|en        язык KlipperScreen (по умолчанию VOSTOK_UI_LANG из окружения, иначе ru)
   --no-activate       только установить тему и шрифт, в KlipperScreen.conf не писать
   --force             перезаписать чужой каталог styles/vostok и сменить уже выбранную другую тему
   --uninstall         удалить тему и шрифт, вернуть тему material-dark
@@ -172,7 +176,7 @@ $ install_klipperscreen_theme.sh --no-such-option
   -V, --version       показать версию установщика
   -h, --help          эта справка
 
-Переменные окружения: PRINTER_DATA, KS_DIR, FONT_DIR.
+Переменные окружения: PRINTER_DATA, KS_DIR, FONT_DIR, VOSTOK_UI_LANG.
 ОШИБКА: неизвестная опция: --no-such-option
 @@@@ CASE help/install_vostok
 $ install_vostok.sh --help
@@ -199,6 +203,8 @@ $ install_vostok.sh --help
                         electronics-файл, при чистой установке стоковый main (H723); none - без эталона
   --modules ИМЕНА       дополнительные модули без вопроса: chamber_heater, all или none
   --skip-software       не ставить пакеты/KIAUH/Klipper/Moonraker/Fluidd (уже стоят)
+  --skip-klipperscreen  не ставить KlipperScreen (сенсорный экран): репозиторий и его штатный скрипт установки
+                        (отдельный этап, --skip-software его не пропускает)
   --skip-flash          не прошивать MCU
   --skip-config         не трогать конфиг принтера
   --skip-button         не ставить кнопку обновления в Fluidd
@@ -212,6 +218,8 @@ $ install_vostok.sh --help
   --heads-flash dfu|can способ прошивки плат голов: dfu - "на столе", katapult и Klipper сразу по DFU через USB,
                         24 В и CAN не нужны (по умолчанию, в том числе с -y); can - katapult по DFU, Klipper по CAN
                         (для собранного принтера, нужны 24 В и CAN-кабели). Иначе спросит
+  --alps-flash dfu|katapult  способ прошивки ALPS: katapult и Klipper сразу по DFU (по умолчанию, в том
+                        числе с -y) или katapult по DFU, затем Klipper через katapult. Иначе спросит
   --check-can           только прочитать canbus_uuid плат с шины CAN (нужны 24 В и CAN-кабели) и вписать
                         в devices.tsv и printer.cfg вместо вычисленных/ЗАПОЛНИТЕ; ничего не прошивает
   --upgrade             выполнить apt upgrade перед установкой
@@ -219,7 +227,7 @@ $ install_vostok.sh --help
   -V, --version         показать версию установщика
   -h, --help            эта справка
 
-Переменные окружения: PRINTER_DATA, KLIPPER_DIR, KATAPULT_DIR, KIAUH_DIR, CAN_IFACE (can0).
+Переменные окружения: PRINTER_DATA, KLIPPER_DIR, KATAPULT_DIR, KIAUH_DIR, KS_DIR, CAN_IFACE (can0).
 $ install_vostok.sh -V
 # rc=0
 VOSTOK installer 1.3a
@@ -247,6 +255,8 @@ $ install_vostok.sh --no-such-option
                         electronics-файл, при чистой установке стоковый main (H723); none - без эталона
   --modules ИМЕНА       дополнительные модули без вопроса: chamber_heater, all или none
   --skip-software       не ставить пакеты/KIAUH/Klipper/Moonraker/Fluidd (уже стоят)
+  --skip-klipperscreen  не ставить KlipperScreen (сенсорный экран): репозиторий и его штатный скрипт установки
+                        (отдельный этап, --skip-software его не пропускает)
   --skip-flash          не прошивать MCU
   --skip-config         не трогать конфиг принтера
   --skip-button         не ставить кнопку обновления в Fluidd
@@ -260,6 +270,8 @@ $ install_vostok.sh --no-such-option
   --heads-flash dfu|can способ прошивки плат голов: dfu - "на столе", katapult и Klipper сразу по DFU через USB,
                         24 В и CAN не нужны (по умолчанию, в том числе с -y); can - katapult по DFU, Klipper по CAN
                         (для собранного принтера, нужны 24 В и CAN-кабели). Иначе спросит
+  --alps-flash dfu|katapult  способ прошивки ALPS: katapult и Klipper сразу по DFU (по умолчанию, в том
+                        числе с -y) или katapult по DFU, затем Klipper через katapult. Иначе спросит
   --check-can           только прочитать canbus_uuid плат с шины CAN (нужны 24 В и CAN-кабели) и вписать
                         в devices.tsv и printer.cfg вместо вычисленных/ЗАПОЛНИТЕ; ничего не прошивает
   --upgrade             выполнить apt upgrade перед установкой
@@ -267,7 +279,7 @@ $ install_vostok.sh --no-such-option
   -V, --version         показать версию установщика
   -h, --help            эта справка
 
-Переменные окружения: PRINTER_DATA, KLIPPER_DIR, KATAPULT_DIR, KIAUH_DIR, CAN_IFACE (can0).
+Переменные окружения: PRINTER_DATA, KLIPPER_DIR, KATAPULT_DIR, KIAUH_DIR, KS_DIR, CAN_IFACE (can0).
 ОШИБКА: неизвестная опция: --no-such-option
 @@@@ CASE help/update_klipper_mcu
 $ update_klipper_mcu.sh --help
@@ -285,6 +297,12 @@ $ update_klipper_mcu.sh --help
                       секции [mcu*] из printer.cfg не проверяются)
   -y, --yes           не задавать вопросов
   -h, --help          эта справка
+
+Ветка klipper кастомная: ориентир при обновлении - её upstream, а не main Klipper.
+Если в ветке есть локальные коммиты (@{u}..HEAD, после перебазирования это старые
+версии коммитов той же ветки), обновление хоста не merge, а вопрос: принять
+апстрим ветки (git reset --hard @{u}) или пропустить обновление хоста (прошивка
+MCU продолжается). Без терминала и с -y хост не обновляется.
 
 Переменные окружения (значения по умолчанию в скобках):
   KLIPPER_DIR ($HOME/klipper)  KATAPULT_DIR ($HOME/katapult)  KIAUH_DIR ($HOME/kiauh)
@@ -310,9 +328,40 @@ $ update_klipper_mcu.sh --no-such-option
   -y, --yes           не задавать вопросов
   -h, --help          эта справка
 
+Ветка klipper кастомная: ориентир при обновлении - её upstream, а не main Klipper.
+Если в ветке есть локальные коммиты (@{u}..HEAD, после перебазирования это старые
+версии коммитов той же ветки), обновление хоста не merge, а вопрос: принять
+апстрим ветки (git reset --hard @{u}) или пропустить обновление хоста (прошивка
+MCU продолжается). Без терминала и с -y хост не обновляется.
+
 Переменные окружения (значения по умолчанию в скобках):
   KLIPPER_DIR ($HOME/klipper)  KATAPULT_DIR ($HOME/katapult)  KIAUH_DIR ($HOME/kiauh)
   KLIPPY_ENV ($HOME/klippy-env)  PRINTER_DATA ($HOME/printer_data)
   MOONRAKER_URL (http://localhost:7125)  CONFIGS_DIR ($скрипт/configs)
   BOARDS_DIR ($скрипт/boards)  DEVICES_FILE ($скрипт/devices.tsv)  BYID_DIR (/dev/serial/by-id)
 ОШИБКА: неизвестная опция: --no-such-option
+@@@@ CASE help/vostok_menu
+$ vostok_menu.sh --help
+# rc=0
+Использование: vostok_menu.sh [опции]
+
+  --lang ru|en   язык меню (по умолчанию: сохранённый, затем VOSTOK_UI_LANG и окружение)
+  -V, --version  показать версию установщика
+  -h, --help     эта справка
+
+Полноэкранное меню установщика: установка и конфигуратор, обновление Klipper и прошивка плат,
+темы, диагностика. Нужны терминал (ssh или консоль) и whiptail - или dialog.
+$ vostok_menu.sh -V
+# rc=0
+VOSTOK installer 1.3a
+$ vostok_menu.sh --no-such-option
+# rc=1
+Использование: vostok_menu.sh [опции]
+
+  --lang ru|en   язык меню (по умолчанию: сохранённый, затем VOSTOK_UI_LANG и окружение)
+  -V, --version  показать версию установщика
+  -h, --help     эта справка
+
+Полноэкранное меню установщика: установка и конфигуратор, обновление Klipper и прошивка плат,
+темы, диагностика. Нужны терминал (ssh или консоль) и whiptail - или dialog.
+ОШИБКА: неизвестная опция: --no-such-option / unknown option: --no-such-option

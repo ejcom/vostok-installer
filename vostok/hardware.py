@@ -18,7 +18,11 @@ from pathlib import Path
 from typing import List, Optional, Sequence, Tuple
 
 from . import can_uuid as can_uuid_mod, ui
-from .system import Runner
+from .boards import BoardError
+from .system import Runner, with_timeout
+
+DFU_PROBE_TIMEOUT = 30    # секунд на запросы состояния dfu-util -l (плата может не отвечать)
+DFU_UID_TIMEOUT = 60      # секунд на чтение UID чипа по DFU
 
 # usb-Klipper_<чип>_<серийный номер>-if00 (как sed в bash: чип жадный, серийный без "_")
 _BYID_RE = re.compile(r"^usb-Klipper_(.*)_([^_]*)-if[0-9]*$")
@@ -134,9 +138,9 @@ def dfu_count(runner: Optional[Runner]) -> int:
 
 def dfu_family(runner: Optional[Runner]) -> str:
     """Семейство чипа в DFU по адресу Option Bytes: f0|f4|h7|g|unknown."""
-    rc, out = probe(runner, ["sudo", "-n", "dfu-util", "-l"])
+    rc, out = probe(runner, with_timeout(["sudo", "-n", "dfu-util", "-l"], DFU_PROBE_TIMEOUT))
     if rc != 0:
-        rc, out = probe(runner, ["dfu-util", "-l"])
+        rc, out = probe(runner, with_timeout(["dfu-util", "-l"], DFU_PROBE_TIMEOUT))
         if rc != 0:
             out = ""
     low = out.lower()
@@ -150,13 +154,17 @@ _FAMILY_NAMES = {"f0": "STM32F0", "f4": "STM32F4", "h7": "STM32H7", "g": "STM32G
 
 
 def family_name(reg, fam: str) -> str:
-    """Семейство -> «STM32xx (платы семейства из реестра)»; неизвестное - «не определён»."""
+    """Семейство -> «STM32xx (платы семейства из реестра)»; неизвестное - «не определён».
+    Неразбираемый файл платы пропускается: ожидание DFU не должно падать из-за одного битого .board."""
     name = _FAMILY_NAMES.get(fam)
     if not name:
         return "не определён"
     labels = []
     for bid in reg.list():
-        b = reg.get(bid)
+        try:
+            b = reg.get(bid)
+        except BoardError:
+            continue
         if b.field("FAMILY") == fam:
             labels.append(b.field("LABEL"))
     return name + (" (%s)" % " / ".join(labels) if labels else "")
@@ -181,8 +189,10 @@ def dfu_read_uid(runner: Runner, fam: str, log_file=None) -> str:
         return "000000000000"
     with tempfile.TemporaryDirectory() as tmp:
         uid_file = Path(tmp) / "uid.bin"
-        cp = runner.run(["dfu-util", "-a", "0", "-s", "%s:12:force" % addr, "-U", str(uid_file), "-d", "0483:df11"],
-                        sudo=True, check=False, stdout_file=log_file or os.devnull, append=True)
+        cp = runner.run(with_timeout(["dfu-util", "-a", "0", "-s", "%s:12:force" % addr, "-U", str(uid_file),
+                                      "-d", "0483:df11"], DFU_UID_TIMEOUT),
+                        sudo=True, check=False, stdout_file=log_file or os.devnull, append=True,
+                        timeout=DFU_UID_TIMEOUT)
         if cp.returncode != 0:
             return ""
         try:

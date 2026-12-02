@@ -15,13 +15,15 @@ import sys
 from dataclasses import dataclass, field
 from typing import List, Optional, Sequence
 
-from . import VostokError, cfgfile, hardware, ui, update
+from . import VostokError, cfgfile, flashing, hardware, ui, update
 from . import configurator as cf
-from .boards import Registry, registry as default_registry
+from .boards import BoardError, Registry, registry as default_registry
 from .configurator import TODO_MARK, Configurator, Hardware, HardwareDetector, installer_version
-from .flashing import (Flasher, flash_with_retry, main_dfu_mode_text, main_dfu_short, make_alps_job,
-                       make_head_dfu_job, make_head_katapult_job, make_head_klipper_job, make_main_job)
-from .host import EnvChecks, Env, Options, Results, Software, stage_can, stage_packages, stage_preflight, wait_moonraker
+from .flashing import (Flasher, WAY_DFU, WAY_KAT, alps_title, flash_with_retry, main_dfu_mode_text,
+                       main_dfu_short, make_alps_job, make_head_dfu_job, make_head_katapult_job,
+                       make_head_klipper_job, make_main_job)
+from .host import (KS_SERVICE_FILE, EnvChecks, Env, Options, Results, Software, stage_can, stage_packages,
+                   stage_preflight, wait_moonraker)
 from .state import DevicesFile
 from .system import Runner
 
@@ -48,6 +50,8 @@ USAGE = """\
                         electronics-файл, при чистой установке стоковый main (H723); none - без эталона
   --modules ИМЕНА       дополнительные модули без вопроса: chamber_heater, all или none
   --skip-software       не ставить пакеты/KIAUH/Klipper/Moonraker/Fluidd (уже стоят)
+  --skip-klipperscreen  не ставить KlipperScreen (сенсорный экран): репозиторий и его штатный скрипт установки
+                        (отдельный этап, --skip-software его не пропускает)
   --skip-flash          не прошивать MCU
   --skip-config         не трогать конфиг принтера
   --skip-button         не ставить кнопку обновления в Fluidd
@@ -61,6 +65,8 @@ USAGE = """\
   --heads-flash dfu|can способ прошивки плат голов: dfu - "на столе", katapult и Klipper сразу по DFU через USB,
                         24 В и CAN не нужны (по умолчанию, в том числе с -y); can - katapult по DFU, Klipper по CAN
                         (для собранного принтера, нужны 24 В и CAN-кабели). Иначе спросит
+  --alps-flash dfu|katapult  способ прошивки ALPS: katapult и Klipper сразу по DFU (по умолчанию, в том
+                        числе с -y) или katapult по DFU, затем Klipper через katapult. Иначе спросит
   --check-can           только прочитать canbus_uuid плат с шины CAN (нужны 24 В и CAN-кабели) и вписать
                         в devices.tsv и printer.cfg вместо вычисленных/ЗАПОЛНИТЕ; ничего не прошивает
   --upgrade             выполнить apt upgrade перед установкой
@@ -68,7 +74,7 @@ USAGE = """\
   -V, --version         показать версию установщика
   -h, --help            эта справка
 
-Переменные окружения: PRINTER_DATA, KLIPPER_DIR, KATAPULT_DIR, KIAUH_DIR, CAN_IFACE (can0).
+Переменные окружения: PRINTER_DATA, KLIPPER_DIR, KATAPULT_DIR, KIAUH_DIR, KS_DIR, CAN_IFACE (can0).
 """
 
 SKIP_BOARD_VALUES = ("alps", "alps0", "alps1", "main", "heads")
@@ -79,7 +85,8 @@ _CONF_VALUE_OPTS = {"--main": "main", "--heads": "heads", "--h36": "heads", "--c
                     "--electronics": "electronics"}
 _FLAGS = {"--only-detect": "only_detect", "--dry-run": "dry_run", "--skip-software": "skip_software",
           "--skip-flash": "skip_flash", "--skip-config": "skip_config", "--skip-button": "skip_button",
-          "--skip-theme": "skip_theme", "--reflash": "reflash", "--check-can": "check_can", "--upgrade": "upgrade"}
+          "--skip-theme": "skip_theme", "--skip-klipperscreen": "skip_klipperscreen", "--reflash": "reflash",
+          "--check-can": "check_can", "--upgrade": "upgrade"}
 
 
 def _echo(text: str) -> None:
@@ -91,10 +98,17 @@ def _echo(text: str) -> None:
 # ------------------------------------------------------------------ аргументы
 
 def print_boards(reg: Registry) -> None:
-    """Таблица плат реестра для --list-boards."""
+    """Таблица плат реестра для --list-boards.
+
+    Файл с ошибкой (например, из чужого PR) не прерывает вывод: вместо строки таблицы печатается
+    причина; из списков выбора такая плата и так исчезает (Registry._try)."""
     _echo("%-20s %-12s %-4s %-3s  %s" % ("id", "chip", "can", "ok", "название [роль] (алиасы)"))
     for bid in reg.list():
-        b = reg.get(bid)
+        try:
+            b = reg.get(bid)
+        except BoardError as e:
+            _echo("%-20s ОШИБКА: %s" % (bid, str(e)))
+            continue
         al = b.field("ALIASES")
         _echo("%-20s %-12s %-4s %-3s  %s [%s]%s" % (bid, b.field("CHIP"), "bus" if reg.has_bridge(bid) else "-",
                                                     b.field("VERIFIED"), b.field("LABEL"), b.field("ROLE"),
@@ -113,7 +127,7 @@ def parse_args(argv: Sequence[str], env: Env, reg: Registry) -> Optional[Options
     i = 0
     while i < len(args):
         a = args[i]
-        if a in _CONF_VALUE_OPTS or a in ("--skip-board", "--main-flash", "--heads-flash"):
+        if a in _CONF_VALUE_OPTS or a in ("--skip-board", "--main-flash", "--heads-flash", "--alps-flash"):
             if i + 1 >= len(args):
                 raise VostokError("%s требует аргумент" % a)
             v = args[i + 1]
@@ -123,6 +137,8 @@ def parse_args(argv: Sequence[str], env: Env, reg: Registry) -> Optional[Options
                 o.skip_boards.append(v)
             elif a == "--main-flash":
                 o.main_flash = v
+            elif a == "--alps-flash":
+                o.alps_flash = v
             else:
                 o.heads_flash = v
             i += 1
@@ -154,6 +170,8 @@ def parse_args(argv: Sequence[str], env: Env, reg: Registry) -> Optional[Options
         raise VostokError("--main-flash: dfu или katapult")
     if o.heads_flash not in ("", "dfu", "can"):
         raise VostokError("--heads-flash: dfu или can")
+    if o.alps_flash not in ("", "dfu", "katapult"):
+        raise VostokError("--alps-flash: dfu или katapult")
     if o.conf.alps not in ("", "0", "1", "2"):
         raise VostokError("--alps: 0, 1 или 2")
     for b in o.skip_boards:
@@ -227,6 +245,23 @@ def choose_heads_flash(ctx: InstallContext) -> None:
                 "электроники в принтер его нужно проверить (install_vostok.sh --check-can, нужны 24 В).")
 
 
+def choose_alps_flash(ctx: InstallContext) -> None:
+    """Способ прошивки ALPS: dfu - katapult и Klipper за один сеанс DFU (по умолчанию), katapult -
+    katapult по DFU (как make flash), затем Klipper через katapult."""
+    hw, o, res = ctx.hw, ctx.opts, ctx.res
+    if o.alps_flash in ("dfu", "katapult"):
+        res.alps_way = o.alps_flash
+        return
+    if hw.alps_count == 0 or o.skip_flash or ui.opts.yes or o.only_detect or o.dry_run or not ui.have_tty():
+        res.alps_way = "dfu"
+        return
+    ans = ui.ask_choice("Как прошивать ALPS?", WAY_DFU, [WAY_DFU, WAY_KAT])
+    res.alps_way = "dfu" if ans == WAY_DFU else "katapult"
+    if res.alps_way == "katapult":
+        ui.info("ALPS: katapult по DFU, затем Klipper через katapult. Если katapult уже на плате (прошлая попытка), "
+                "на запросе DFU ответьте s.")
+
+
 def print_plan(ctx: InstallContext) -> None:
     hw, env, res = ctx.hw, ctx.env, ctx.res
     bridge = hw.mode == "bridge"
@@ -245,8 +280,16 @@ def print_plan(ctx: InstallContext) -> None:
     ui.info("Шаги с железом:")
     n = 1
     for i in range(hw.alps_count):
-        ui.info("  %d. ALPS %s: katapult через DFU, затем Klipper" % (n, hw.alps_side(i)))
+        ui.info("  %d. %s: %s" % (n, alps_title(res, hw, i),
+                                  "katapult и Klipper за один сеанс DFU" if res.alps_way == "dfu"
+                                  else "katapult через DFU, затем Klipper"))
         n += 1
+    if hw.alps_count and any(res.alps_expected):
+        ui.info("  Порядок ALPS: первым подключайте датчик ЛЕВОЙ головы (T0), вторым - правой (T1); "
+                "подпись показывает серийник из printer.cfg.")
+    if hw.alps_count and res.alps_way == "dfu" and not flashing.ALPS_DFU_VERIFIED:
+        ui.warn("Прошивка ALPS за один сеанс DFU (новое с 1.11) на железе ещё не проверена: если не получится, "
+                "в меню повтора выберите «%s» или запустите с --alps-flash katapult" % WAY_KAT)
     if hw.heads != "none":
         if res.heads_way == "dfu":
             ui.info("  %d. %s (обе, по очереди): katapult и Klipper сразу по DFU через USB (на столе, 24 В и CAN не нужны)"
@@ -271,10 +314,11 @@ def print_plan(ctx: InstallContext) -> None:
 # ------------------------------------------------------------------ прошивка: пропуск уже прошитых плат
 
 def alps_candidates(ctx: InstallContext) -> List[str]:
-    """Serial присутствующих ALPS с Klipper: сначала в порядке прошлого devices.tsv, без занятых."""
+    """Serial присутствующих ALPS с Klipper: сначала в порядке printer.cfg ([mcu alps]/[mcu alps_t1]),
+    затем прошлого devices.tsv, без занятых."""
     env, res = ctx.env, ctx.res
     seen = set(res.mcu.alps_serial)
-    names = list(res.prev_keys("stm32f072xb.config"))
+    names = [s for s in res.alps_expected if s] + list(res.prev_keys("stm32f072xb.config"))
     for f in hardware.byid_find(env.byid_dir, "usb-Klipper_stm32f072xb_*"):
         m = re.match(r"^.*stm32f072xb_(.*)-if00$", f)
         if m:
@@ -288,6 +332,39 @@ def alps_candidates(ctx: InstallContext) -> List[str]:
         seen.add(s)
         out.append(s)
     return out
+
+
+def read_alps_expected(ctx: InstallContext) -> List[str]:
+    """Serial ALPS из существующего printer.cfg: [mcu alps] -> слот 0 (левый/T0), [mcu alps_t1] -> 1.
+    ["", ""], если printer.cfg не vostok-конфиг или секций нет. Только подсказка и порядок кандидатов."""
+    cfg = ctx.env.printer_cfg_dir / "printer.cfg"
+    out = ["", ""]
+    try:
+        if cfgfile.cfg_state(cfg) != "vostok":
+            return out
+        for name, key, val in cfgfile.list_mcus(cfg):
+            if key != "serial":
+                continue
+            s = hardware.serial_from_path(val)
+            if name == "mcu alps":
+                out[0] = s
+            elif name == "mcu alps_t1":
+                out[1] = s
+    except (VostokError, OSError):
+        pass
+    return out
+
+
+def alps_order_changed(ctx: InstallContext) -> bool:
+    """True - прошитые серийники совпадают по составу с printer.cfg, но в другом порядке
+    (датчики подключали не в том порядке). В dry-run (serial «DRYRUN») молчим."""
+    res = ctx.res
+    expected, flashed = res.alps_expected[:2], res.mcu.alps_serial[:2]
+    if len(expected) < 2 or len(flashed) < 2:
+        return False
+    if any(not s or s == "DRYRUN" for s in expected + flashed):
+        return False
+    return set(expected) == set(flashed) and expected != flashed
 
 
 def alps_try_skip(ctx: InstallContext, i: int) -> bool:
@@ -415,13 +492,23 @@ def main_try_skip(ctx: InstallContext) -> bool:
 
 def stage_flash_alps(ctx: InstallContext) -> None:
     hw, fl = ctx.hw, ctx.flasher
+    way = ctx.res.alps_way
     for i in range(hw.alps_count):
-        ui.step("ALPS " + hw.alps_side(i))
+        ui.step(alps_title(ctx.res, hw, i))
         if alps_try_skip(ctx, i):
             continue
         _echo("Датчик ALPS подключите USB-кабелем к хосту (другие ALPS можно не отключать).\n"
               "Режим DFU: зажмите BOOT, нажмите и отпустите RESET, отпустите BOOT.")
-        flash_with_retry(fl, make_alps_job(fl, i))
+        if way == "dfu":
+            ui.info("Способ: katapult и Klipper за один сеанс DFU.")
+        else:
+            ui.info("Способ: katapult через DFU, затем Klipper через katapult. Если katapult уже на плате "
+                    "(прошлая попытка), на запросе DFU ответьте s.")
+        expected = ctx.res.alps_expected[i] if i < len(ctx.res.alps_expected) else ""
+        if expected:
+            ui.info("Подключите датчик с serial %s: в printer.cfg он записан как [%s] (%s) - так порядок "
+                    "датчиков сохранится." % (expected, "mcu alps" if i == 0 else "mcu alps_t1", hw.alps_side(i)))
+        flash_with_retry(fl, make_alps_job(fl, i, "dfuall" if way == "dfu" else "full"))
 
 
 def stage_flash_heads_katapult(ctx: InstallContext) -> None:
@@ -541,8 +628,8 @@ def stage_flash_main(ctx: InstallContext) -> None:
     ui.step(hw.main_label())
     if main_try_skip(ctx):
         return
-    m_dfu = "katapult и Klipper сразу по DFU (рекомендуется)"
-    m_kat = "katapult по DFU, затем Klipper через katapult"
+    m_dfu = WAY_DFU
+    m_kat = WAY_KAT
     if o.main_flash == "dfu":
         way = m_dfu
     elif o.main_flash == "katapult":
@@ -573,6 +660,11 @@ def stage_flash(ctx: InstallContext) -> None:
             ctx.updater.services("stop")
             ctx.klipper_stopped = True
     stage_flash_alps(ctx)
+    if alps_order_changed(ctx):
+        ui.warn("порядок датчиков ALPS изменился относительно printer.cfg: было [mcu alps]=%s, "
+                "[mcu alps_t1]=%s, теперь наоборот, и он будет записан в printer.cfg. Если датчики стоят "
+                "как прежде, поменяйте serial в [mcu alps]/[mcu alps_t1] местами или перепрошейте их по "
+                "подписи (первым - датчик левой головы)." % (ctx.res.alps_expected[0], ctx.res.alps_expected[1]))
     if res.heads_way == "dfu":
         stage_flash_heads_dfu(ctx)
         stage_flash_main(ctx)
@@ -631,28 +723,50 @@ def stage_button(ctx: InstallContext) -> None:
     if ctx.dry:
         ui.info("[dry-run] %s/install_fluidd_button.sh -y" % d)
         return
-    if ctx.runner.run([str(d / "install_fluidd_button.sh"), "-y"], check=False).returncode != 0:
+    if ctx.runner.run([str(d / "install_fluidd_button.sh"), "-y"], check=False, tee=True).returncode != 0:
         ui.warn("кнопку установить не удалось; позже: %s/install_fluidd_button.sh" % d)
         ctx.finish_rc = 1
 
 
+def _restart_ks(ctx: InstallContext) -> None:
+    """Перезапустить KlipperScreen после темы: его штатный скрипт установки запускает службу ещё до того,
+    как тема существует. Нет юнита (KlipperScreen «как приложение рабочего стола») - трогать нечего."""
+    if not os.path.isfile(KS_SERVICE_FILE):
+        return
+    if not ctx.runner.systemctl("restart", "KlipperScreen"):
+        ui.warn("KlipperScreen не перезапущен: тема применится при следующем запуске KlipperScreen")
+
+
 def stage_theme(ctx: InstallContext) -> None:
     d = ctx.env.install_dir
-    ks = os.path.isdir(os.path.join(ctx.env.home, "KlipperScreen", "styles"))
+    # KlipperScreen ставится этапом ПО раньше этого этапа, а в dry-run его ещё нет: тема показывается,
+    # если он ставился бы (ks_pending). Тот же каталог получает и скрипт темы (KS_DIR).
+    ks = os.path.isdir(os.path.join(ctx.env.ks_dir, "styles")) or (ctx.dry and ctx.software.ks_pending)
+    ks_env = {"KS_DIR": ctx.env.ks_dir}
     ui.step("Тема K3D VOSTOK в Fluidd")
     if ctx.dry:
         ui.info("[dry-run] %s/install_fluidd_theme.sh -y" % d)
         if ks:
             ui.info("[dry-run] %s/install_klipperscreen_theme.sh -y" % d)
+            ctx.runner.systemctl("restart", "KlipperScreen")   # KlipperScreen запускается скриптом до темы
         return
-    if ctx.runner.run([str(d / "install_fluidd_theme.sh"), "-y"], check=False).returncode != 0:
+    # Установщик кнопки перезапускает Moonraker, а слушает порт тот не сразу: тема пишется в его базу,
+    # поэтому ждём готовности (живой прогон 1.11: «тему установить не удалось» через секунду после кнопки)
+    if not wait_moonraker(ctx.updater, tries=30):
+        ui.warn("Moonraker не отвечает: включить тему не получится (systemctl status moonraker)")
+    # обёртки запускаются с tee: их вывод (в т.ч. причина сбоя включения темы) попадает
+    # в буфер этапа меню и в журнал установщика, а не только на экран
+    if ctx.runner.run([str(d / "install_fluidd_theme.sh"), "-y"], check=False, tee=True).returncode != 0:
         ui.warn("тему установить не удалось; позже: %s/install_fluidd_theme.sh" % d)
         ctx.finish_rc = 1
     if ks:
         ui.step("Тема K3D VOSTOK в KlipperScreen")
-        if ctx.runner.run([str(d / "install_klipperscreen_theme.sh"), "-y"], check=False).returncode != 0:
+        if ctx.runner.run([str(d / "install_klipperscreen_theme.sh"), "-y"], check=False, tee=True,
+                          env=ks_env).returncode != 0:
             ui.warn("тему KlipperScreen установить не удалось; позже: %s/install_klipperscreen_theme.sh" % d)
             ctx.finish_rc = 1
+        else:
+            _restart_ks(ctx)
 
 
 def print_summary(ctx: InstallContext) -> None:
@@ -900,15 +1014,20 @@ def run(ctx: InstallContext) -> int:
         stack.enter_context(ctx.runner.sudo_keepalive(enabled=not o.only_detect))
 
         need_flash = not o.skip_flash
-        if not o.skip_software and not o.only_detect:
+        soft = not o.skip_software and not o.only_detect       # этап ПО: пакеты, KIAUH, katapult
+        if soft:
             stage_packages(env, o, ctx.runner)
             ctx.software.stage_software()
-            ctx.checks.check_tools(need_flash, True)
-        else:
-            ctx.checks.check_tools(need_flash, False)
+        # KlipperScreen - отдельный этап, не часть этапа ПО: его ставят и на готовом принтере
+        # (--skip-software), отметив в мастере только KlipperScreen и «Темы» (живой прогон 2026-12-02)
+        if not o.only_detect and not ctx.software.stage_klipperscreen():
+            ctx.finish_rc = 1
+        ctx.checks.check_tools(need_flash, soft)
 
         ctx.set_hardware(HardwareDetector(o.conf, env.conf_env, ctx.reg, ctx.runner).detect())
+        ctx.res.alps_expected = read_alps_expected(ctx)
         choose_heads_flash(ctx)
+        choose_alps_flash(ctx)
         print_plan(ctx)
         if need_flash:
             ctx.checks.check_hw_requirements(ctx.hw)
@@ -925,7 +1044,11 @@ def run(ctx: InstallContext) -> int:
             if not o.skip_config:
                 stage_config(ctx)
         else:
-            ui.info("Прошивка пропущена (--skip-flash): serial/UUID для printer.cfg неизвестны, впишите [mcu ...] вручную")
+            if o.skip_config:
+                # готовый принтер (в мастере сняты «Прошивка плат» и «Конфигурация принтера»): printer.cfg не трогали
+                ui.info("Прошивка пропущена (--skip-flash), конфигурация принтера не менялась (--skip-config)")
+            else:
+                ui.info("Прошивка пропущена (--skip-flash): serial/UUID для printer.cfg неизвестны, впишите [mcu ...] вручную")
         stage_start_klipper(ctx)
         if not o.skip_button:
             stage_button(ctx)

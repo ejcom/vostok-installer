@@ -6,26 +6,28 @@ This file provides guidance to coding agents (Claude Code, Codex) when working w
 
 Установщик VOSTOK: разворачивает принтер K3D VOSTOK на чистой Debian-подобной системе по гайду [Прошивка электроники](https://k3d.tech/vostok/manual/electronics/firmware/) и ставит кнопку обновления Klipper и прошивок плат в Fluidd. Сам репозиторий конфигов принтера **не содержит**: конфигурация (`printer.cfg`, `printer_base.cfg`, `electronics_*.cfg`, `user_configs/`, `chamber_heater.cfg`) берётся из клона [dmitry-sorkin/vostok_configuration](https://github.com/dmitry-sorkin/vostok_configuration).
 
-Источник конфигов (`vostok/configurator.py`, `local_cfg_root`): режим `VOSTOK_CFG_LOCAL`, по умолчанию `auto` — ищется клон vostok_configuration в каталоге над установщиком (прежний лейаут `vostok_configuration/installer`), затем рядом (`../vostok_configuration`, например `~/vostok-installer` и `~/vostok_configuration`); в кандидате должны быть `printer.cfg` и `printer_base.cfg`. Нет клона — скачивается архив `main` (URL `cfg_tarball`). `VOSTOK_CFG_LOCAL=0` — всегда качать, путь — свой каталог; `VOSTOK_CFG_TARBALL` — свой адрес архива.
+Источник конфигов (`vostok/configurator.py`, `local_cfg_root`): по умолчанию конфигурация скачивается архивом `main` из репозитория автора dmitry-sorkin/vostok_configuration (URL `cfg_tarball`) — автор дорабатывает конфигурации, локальный клон может отставать. `VOSTOK_CFG_LOCAL=auto`/`0`/`no`/`off` (и незаданная переменная) — то же самое (клоны-соседи больше не подхватываются автоматически); `VOSTOK_CFG_LOCAL=<путь>` — свой каталог (форк, PR, оффлайн), в нём должны быть `printer.cfg` и `printer_base.cfg`; `VOSTOK_CFG_TARBALL` — свой адрес архива.
 
 ## Стек
 
 - Python 3.8+, только stdlib; работает и на системном Python (Debian 11 — 3.9).
-- `*.sh` — тонкие обёртки: `PYTHONPATH=<каталог скрипта> python3 -m vostok <install|update|configure|button|theme|ks-theme>`.
-- Внешние программы в рантайме: apt, git, dfu-util, gcc-arm-none-eabi, make, systemctl, katapult `flashtool.py`, pyserial.
+- `*.sh` — тонкие обёртки: `PYTHONPATH=<каталог скрипта> python3 -m vostok <install|update|configure|button|theme|ks-theme|menu>`.
+- Внешние программы в рантайме: apt, git, dfu-util, gcc-arm-none-eabi, make, systemctl, katapult `flashtool.py`, pyserial; для меню (`vostok/menu/`) — `whiptail` или `dialog`.
 - Golden-прогон требует systemd, Debian-подобную ОС и не-root (`tests/golden_runner.py`).
 
 ## Структура репозитория
 
 ```
-install_vostok.sh            # Первичная установка: ПО, прошивка плат, конфигурация. Конфиги - из клона рядом, иначе скачивает main.
+install_vostok.sh            # Первичная установка: ПО (KIAUH/Klipper/Moonraker/Fluidd, katapult, KlipperScreen), темы, прошивка плат, конфигурация. Конфиги скачиваются из main автора или берутся из VOSTOK_CFG_LOCAL.
 configure_vostok.sh          # Настройка конфига отдельно от установки (electronics_*.cfg, [mcu], модули).
 update_klipper_mcu.sh        # Обновление Klipper и перепрошивка MCU (USB и CAN) через katapult; его же запускает кнопка Fluidd.
 install_fluidd_button.sh     # Сервис mcu-update для меню питания Fluidd.
 install_fluidd_theme.sh      # Тема Fluidd в стиле K3D VOSTOK.
 install_klipperscreen_theme.sh  # Тема KlipperScreen.
+vostok_menu.sh               # Полноэкранное меню установщика (whiptail/dialog): мастера, прошивка, темы, диагностика; ru/en.
 mcu-update.service.in        # Шаблон systemd-юнита кнопки (@SCRIPT@, @USER@, @HOME@, @PRINTER_DATA@, @FLASH_ARGS@).
-vostok/                      # Вся логика на Python: `python3 -m vostok <install|update|configure|button|theme|ks-theme>`.
+vostok/                      # Вся логика на Python: `python3 -m vostok <install|update|configure|button|theme|ks-theme|menu>`.
+vostok/menu/                 # Меню: окна (whiptail/dialog), i18n ru/en, мастера, перевод вопросов установщика (prompt_tr.py).
 boards/                      # Реестр плат (*.board: чип, пины CAN, VERIFIED, PINOUT, TEMPLATE, алиасы).
 configs/                     # Конфиги сборки Klipper и katapult (configs/katapult/); менять через tools/gen_configs.py.
 templates/                   # Генератор конфига электроники: пустой шаблон, пресеты плат (boards/), драйверы (drivers/).
@@ -44,7 +46,8 @@ CHANGELOG.md, CHANGELOG.en.md, VERSION  # История изменений и �
 2. Конфиги сборки: `tools/gen_configs.py --board <id>` (или `--force` — все).
 3. Картинка распиновки `pinouts/<Производитель>/<Плата>/<ревизия>/pinout.*` + строка в `pinouts/SOURCES.tsv` (источник, коммит, лицензия, sha256; целостность проверяет `test_pinouts`). Источник пинов — официальный cfg производителя или лист с `pinouts/` (читать глазами, помечать «сверьте»); пины не выдумывать.
 4. Пресет пинов главной платы — `templates/boards/main/<имя>.cfg` (поле `TEMPLATE` в `.board`); головы — `templates/boards/<имя>.cfg`.
-5. Проверить: `python3 -m unittest discover tests` и `tests/run_golden.sh`.
+5. Если у платы своё поле `DFU_HINT` — добавить его перевод в `vostok/menu/prompt_tr.py` (тест `test_menu_prompt_tr` проверяет полноту).
+6. Проверить: `python3 -m unittest discover tests` и `tests/run_golden.sh`.
 
 ## Рабочие файлы (не в git)
 

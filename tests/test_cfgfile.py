@@ -91,6 +91,85 @@ class ParsingTest(Base):
                           ("mcu T1CB", "canbus_uuid", "21ad41ca6772")])
 
 
+class IncludeChainTest(Base):
+    """include_chain: текст, которого ещё нет на диске; overlay - файлы, которые будут скопированы рядом."""
+    ELEC_TXT = "[mcu T0CB]\nserial: /dev/x\n\n[extruder]\nheater_pin: T0CB:PA7\n"
+
+    def test_overlay_resolves_include_without_disk_file(self):
+        d = self.tree("cfg")
+        d.joinpath(ELEC).unlink()                    # electronics будет скопирован позже, на диске его нет
+        main = d / "printer.cfg"
+        text = main.read_text(encoding="utf-8")
+        chain = cfgfile.include_chain(text, main, {str(d / ELEC): self.ELEC_TXT})
+        names = [os.path.basename(p) for p, _ in chain]
+        self.assertEqual(names[0], "printer.cfg")
+        self.assertIn(ELEC, names)
+        self.assertIn("printer_base.cfg", names)
+
+    def test_overlay_matches_glob_include(self):
+        d = self.tree("cfg2")
+        main = d / "printer.cfg"
+        text = "[include printer_base.cfg]\n[include electronics_*.cfg]\n"
+        overlay = {str(d / "electronics_test_1x2209.cfg"): "[extruder]\nheater_pin: PA7\n"}
+        chain = cfgfile.include_chain(text, main, overlay)
+        self.assertTrue(any(os.path.basename(p) == "electronics_test_1x2209.cfg" for p, _ in chain))
+
+    def test_disk_file_preferred_without_overlay(self):
+        d = self.tree("cfg3")
+        main = d / "printer.cfg"
+        chain = cfgfile.include_chain("[include %s]\n" % ELEC, main, {})
+        self.assertEqual([os.path.basename(p) for p, _ in chain], ["printer.cfg", ELEC])
+
+    def test_cycle_guard(self):
+        d = self.root / "cyc"
+        d.mkdir()
+        a, b = d / "a.cfg", d / "b.cfg"
+        a.write_text("[include b.cfg]\n", encoding="utf-8")
+        b.write_text("[include a.cfg]\n", encoding="utf-8")
+        chain = cfgfile.include_chain("[include b.cfg]\n", a)
+        self.assertEqual([os.path.basename(p) for p, _ in chain], ["a.cfg", "b.cfg"])
+
+
+class PinRefsTest(Base):
+    def test_semantics(self):
+        text = ("[extruder]\n"
+                "heater_pin: T0CB:PA7\n"
+                "dir_pin: !T0CB:PB8 # комм\n"
+                "step_pin: ^PB9\n"                            # без префикса платы - не ссылка
+                "enable_pin: !T0CB:PB7, T9CB:PD3\n"           # список через запятую
+                "adc1: alps:PC0\n"
+                "pin1: probe:z_virtual_endstop\n"             # probe: - виртуальный, не плата
+                "sensor_pin: alps:PA6\n"
+                "rotation_distance: 40\n")                    # не пин вовсе
+        got = [(s, k, m) for s, k, m, _ in cfgfile._pin_refs(text)]
+        self.assertEqual(got, [
+            ("extruder", "heater_pin", "T0CB"),
+            ("extruder", "dir_pin", "T0CB"),
+            ("extruder", "enable_pin", "T0CB"),
+            ("extruder", "enable_pin", "T9CB"),
+            ("extruder", "adc1", "alps"),
+            ("extruder", "sensor_pin", "alps"),
+        ])
+
+    def test_referenced_mcus(self):
+        text = "[extruder]\nheater_pin: T0CB:PA7\n\n[fan my_fan]\npin: alps:PD2\n"
+        self.assertEqual(cfgfile.referenced_mcus(text), {"T0CB", "alps"})
+
+    def test_unknown_mcu_refs(self):
+        chain = [("main.cfg",
+                  "[mcu]\nserial: /dev/x\n\n[mcu alps]\nserial: /dev/a\n\n"
+                  "[extruder]\nheater_pin: T0CB:PA7\nsensor_pin: alps:PA6\nstep_pin: PB9\n"
+                  "[probe]\npin: probe:z_virtual_endstop\n")]
+        refs = cfgfile.unknown_mcu_refs(chain)
+        self.assertEqual([(r.source, r.mcu) for r in refs], [("main.cfg", "T0CB")])
+        self.assertEqual(refs[0].uses, ["[extruder] heater_pin=T0CB:PA7"])
+
+    def test_unknown_mcu_refs_ok(self):
+        chain = [("m.cfg", "[mcu T0CB]\nserial: x\n\n[extruder]\nheater_pin: T0CB:PA7\n"),
+                 ("e.cfg", "[extruder1]\nheater_pin: T0CB:PB6\n")]
+        self.assertEqual(cfgfile.unknown_mcu_refs(chain), [])
+
+
 class MergeTest(Base):
     def test_merge_results(self):
         new = self.tree("new")

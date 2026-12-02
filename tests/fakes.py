@@ -35,6 +35,7 @@ class FakeRunner:
         self.rules: List[Tuple[Callable, int, object]] = []
         self.calls: List[Tuple[str, ...]] = []
         self.kwargs: List[dict] = []
+        self.tee_flags: List[bool] = []
         self.systemctl_calls: List[Tuple[str, str]] = []
         self.systemctl_ok = True
 
@@ -54,6 +55,7 @@ class FakeRunner:
             return subprocess.CompletedProcess(argv, 0, "", "")
         self.calls.append(tuple(argv))
         self.kwargs.append(kw)
+        self.tee_flags.append(bool(tee))       # tee=True: вывод команды идёт и в буфер этапа, и в журнал
         rc, out = self.default_rc, ""
         for match, r, o in self.rules:
             if match(argv):

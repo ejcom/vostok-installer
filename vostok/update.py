@@ -39,6 +39,12 @@ USAGE = """\
   -y, --yes           не задавать вопросов
   -h, --help          эта справка
 
+Ветка klipper кастомная: ориентир при обновлении - её upstream, а не main Klipper.
+Если в ветке есть локальные коммиты (@{u}..HEAD, после перебазирования это старые
+версии коммитов той же ветки), обновление хоста не merge, а вопрос: принять
+апстрим ветки (git reset --hard @{u}) или пропустить обновление хоста (прошивка
+MCU продолжается). Без терминала и с -y хост не обновляется.
+
 Переменные окружения (значения по умолчанию в скобках):
   KLIPPER_DIR ($HOME/klipper)  KATAPULT_DIR ($HOME/katapult)  KIAUH_DIR ($HOME/kiauh)
   KLIPPY_ENV ($HOME/klippy-env)  PRINTER_DATA ($HOME/printer_data)
@@ -524,6 +530,53 @@ class Updater:
             ui.die("git fetch не удался")
         return int(self._git_out("rev-list", "--count", "HEAD..@{u}"))
 
+    def local_commits(self) -> int:
+        """Локальные коммиты, которых нет на upstream (@{u}..HEAD). Ветка klipper кастомная и
+        иногда перебазируется: после этого «локальные» коммиты - старые версии коммитов той же
+        ветки, merge их не переносит. Ошибки (нет upstream и т.п.) - 0."""
+        rc, out = self._git("rev-list", "--count", "@{u}..HEAD")
+        try:
+            return int(out) if rc == 0 else 0
+        except ValueError:
+            return 0
+
+    def accept_upstream(self, o) -> bool:
+        """Разошедшаяся ветка: True - хост обновлён (reset на upstream выполнен), False - обновление
+        хоста пропущено (прошивка MCU продолжается). Merge через KIAUH для перебазированной ветки
+        неверен и падает (нет git identity), поэтому вместо него - вопрос про reset на upstream."""
+        c = self.cfg
+        if ui.have_tty() and not ui.opts.yes:
+            if not ui.ask_yn("Принять апстрим ветки: git reset --hard @{u}? "
+                             "Локальные коммиты будут удалены (список выше)", "n"):
+                ui.warn("хост не обновлён: примите апстрим ветки или перебазируйтесь вручную "
+                        "(git rebase @{u}) и запустите обновление снова")
+                return False
+            ui.step("Остановка Klipper")
+            self.services("stop")
+            self.klipper_stopped = True
+            before = self._git_out("rev-parse", "HEAD")
+            upstream = self._git_out("rev-parse", "@{u}")
+            if self.runner.run(["git", "-C", c.klipper_dir, "reset", "-q", "--hard", upstream],
+                               check=False).returncode != 0:
+                ui.die("git reset не удался")
+            ui.info("обновлено: %s -> %s" % (_short(before), _short(upstream)))
+            ui.log("pip install -r klippy-requirements.txt")
+            pip = self.runner.run([os.path.join(c.klippy_env, "bin", "pip"), "install", "-q", "-r",
+                                   os.path.join(c.klipper_dir, "scripts", "klippy-requirements.txt")], check=False)
+            if pip.returncode != 0:
+                ui.die("pip install зависимостей klippy не удался")
+            if self._git("diff", "--quiet", before, upstream, "--", "scripts/install-debian.sh")[0] != 0:
+                ui.warn("изменился scripts/install-debian.sh: возможно нужны новые системные пакеты; "
+                        "запустите ./update_klipper_mcu.sh из терминала (KIAUH)")
+            self.post_update_checks()
+            ui.ok("хост обновлён: " + self.host_version())
+            return True
+        # без терминала (кнопка в Fluidd) или с -y за пользователя не решаем
+        ui.warn("в %s есть локальные коммиты, которых нет на upstream ветки: обновление хоста пропущено; "
+                "примите апстрим ветки (git reset --hard @{u}) или перебазируйтесь (git rebase @{u}) "
+                "и запустите обновление снова" % c.klipper_dir)
+        return False
+
     def post_update_checks(self) -> None:
         """Расширение KIAUH пропадает при смене/переустановке репозитория; затем проверка импорта."""
         c = self.cfg
@@ -602,13 +655,16 @@ class Updater:
         ui.log("запуск KIAUH: kiauh.sh update klipper")
         if self.runner.run([os.path.join(c.kiauh_dir, "kiauh.sh"), "update", "klipper"],
                            check=False).returncode != 0:
-            ui.die("KIAUH завершился с ошибкой")
+            ui.die("KIAUH завершился с ошибкой; частые причины: локальные коммиты, которых нет на upstream "
+                   "ветки (git rebase @{u} или git reset --hard @{u}), git pull просит имя/почту для "
+                   "merge-коммита (git config user.name user.email); вывод git pull - выше")
         # git_pull_wrapper в KIAUH глотает ошибки git pull, поэтому проверяем результат сами
         after = self._git_out("rev-parse", "HEAD")
         upstream = self._git_out("rev-parse", "@{u}")
         if after != upstream:
-            ui.die("после KIAUH репозиторий не на upstream (HEAD=%s, upstream=%s); смотрите вывод git pull выше"
-                   % (_short(after), _short(upstream)))
+            ui.warn("после KIAUH репозиторий не на upstream (HEAD=%s, upstream=%s): git pull создал "
+                    "merge-коммит; если merge не нужен - git reset --hard @{u} (смотрите вывод выше)"
+                    % (_short(after), _short(upstream)))
         if before == after:
             ui.info("репозиторий не изменился")
         else:
@@ -755,10 +811,11 @@ class Updater:
     # ---- main
 
     def run(self) -> int:
-        """Основной сценарий; при любой ошибке после остановки Klipper напоминает, как его запустить."""
+        """Основной сценарий; при любой ошибке после остановки Klipper напоминает, как его запустить.
+        BaseException - как в install: Ctrl-C тоже оставляет Klipper остановленным, подсказка нужна."""
         try:
             return self._run()
-        except Exception:
+        except BaseException:
             if self.klipper_stopped:
                 sys.stderr.write("Klipper остановлен. После устранения проблемы запустите обновление снова или: "
                                  "sudo systemctl start klipper\n")
@@ -777,6 +834,7 @@ class Updater:
             return 0
 
         pending = 0
+        local = 0
         host_before = self.host_version()
         if o.do_update:
             pending = self.pending_commits()
@@ -790,6 +848,13 @@ class Updater:
                 ui.info("Новых коммитов: %d" % pending)
             else:
                 ui.info("Новых коммитов нет (версия %s)" % host_before)
+            local = self.local_commits()
+            if local > 0:
+                # кастомная ветка перебазирована: «локальные» коммиты - старые версии коммитов той же ветки
+                ui.warn("локальных коммитов, которых нет на upstream ветки: %d" % local)
+                _, log = self._git("log", "--oneline", "@{u}..HEAD")
+                sys.stdout.write("".join(ln + "\n" for ln in log.split("\n")[:-1][:10]))
+                sys.stdout.flush()
 
         # Какие MCU нужно прошить: все, если хост обновится или --force-flash, иначе только отстающие
         host_norm = firmware.norm_version(host_before)
@@ -821,7 +886,10 @@ class Updater:
             return 0
 
         if pending > 0:
-            if o.git_update:
+            if local > 0:
+                # True: reset на upstream выполнен, хост обновлён; False: пропущено (см. предупреждение)
+                self.accept_upstream(o)
+            elif o.git_update:
                 ui.step("Остановка Klipper")
                 self.services("stop")
                 self.klipper_stopped = True

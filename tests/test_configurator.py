@@ -18,9 +18,10 @@ HERE = Path(__file__).resolve().parent
 INSTALLER = HERE.parent
 sys.path.insert(0, str(INSTALLER))
 
-from vostok import VostokError, cfgfile, configurator as cf, ui    # noqa: E402
+from vostok import VostokError, cfgfile, configurator as cf, hardware, ui    # noqa: E402
 from vostok.boards import Registry                                  # noqa: E402
 from vostok.state import Device, DevicesFile                        # noqa: E402
+from vostok.system import with_timeout                              # noqa: E402
 
 FIXTURES = HERE / "fixtures"
 ROOT = FIXTURES / "repo_root"
@@ -103,8 +104,9 @@ class Base(unittest.TestCase):
     def detector(self, opts=None, runner=None, **envkw):
         return cf.HardwareDetector(opts or cf.Options(), self.env(**envkw), REG, runner or FakeRunner())
 
-    def configurator(self, opts=None, hw=None, runner=None, **envkw):
-        return cf.Configurator(opts or cf.Options(), self.env(**envkw), REG, hw or self.hw(), runner or FakeRunner())
+    def configurator(self, opts=None, hw=None, runner=None, reg=None, **envkw):
+        return cf.Configurator(opts or cf.Options(), self.env(**envkw), reg or REG,
+                               hw or self.hw(), runner or FakeRunner())
 
 
 class TestRank(Base):
@@ -161,9 +163,10 @@ class TestMainBoard(Base):
         self.assertEqual(sorted(self.detector().main_candidates()), sorted(REG.for_chip("stm32h723xx", "main")))
 
     def test_main_candidates_by_dfu_family(self):
-        r = FakeRunner({("lsusb", "-d", "0483:df11"): (0, "Bus 1\n"), ("sudo", "-n", "dfu-util", "-l"): (0, "0x5200")})
+        key = tuple(with_timeout(["sudo", "-n", "dfu-util", "-l"], hardware.DFU_PROBE_TIMEOUT))
+        r = FakeRunner({("lsusb", "-d", "0483:df11"): (0, "Bus 1\n"), key: (0, "0x5200")})
         self.assertEqual(self.detector(runner=r).main_candidates()[0], "octopus-pro-h723")
-        r = FakeRunner({("lsusb", "-d", "0483:df11"): (0, "Bus 1\nBus 2\n"), ("sudo", "-n", "dfu-util", "-l"): (0, "0x5200")})
+        r = FakeRunner({("lsusb", "-d", "0483:df11"): (0, "Bus 1\nBus 2\n"), key: (0, "0x5200")})
         self.assertEqual(self.detector(runner=r).main_candidates(), [])         # два устройства - не гадаем
         r = FakeRunner({("lsusb", "-d", "0483:df11"): (0, "Bus 1\n")})
         self.assertEqual(self.detector(runner=r).main_candidates(), [])         # семейство не определено
@@ -232,6 +235,18 @@ class TestMainBoard(Base):
                                            "Mellow FLY Super8 Pro H723 (fly-super8-pro-h723)", "BTT Kraken v1.0/v1.1 (kraken)",
                                            "BTT Octopus Max EZ v1.0 (octopus-max-ez)", "Fysetc Spider v3.0 H723 (spider-v3-h723)"])
         self.assertEqual(out, "")      # вопрос был - подсказки «выбрана …» нет
+
+    def test_empty_boards_dir_readable_error(self):
+        """Пустой каталог плат (опечатка в BOARDS_DIR): понятная ошибка, а не IndexError."""
+        empty = self.tmp / "boards-empty"
+        empty.mkdir()
+        reg = Registry(empty)
+        det = cf.HardwareDetector(cf.Options(), self.env(), reg, FakeRunner())
+        res, _, _ = capture(det.detect_main_board, cf.Hardware(reg))
+        self.assertIsInstance(res, VostokError)
+        self.assertIn("нет ни одной платы", str(res))
+        self.assertIn(str(empty), str(res))
+        self.assertIn("BOARDS_DIR", str(res))
 
     def test_only_detect_without_tty(self):
         ui.opts.yes = False
@@ -459,7 +474,7 @@ class TestElectronicsChoice(Base):
             self.assertEqual(self.configurator(cf.Options(config_source=src)).pick_electronics(ROOT, True), (src, ""))
 
     def test_pick_by_source_option(self):
-        c = self.configurator(cf.Options(config_source="standard"))
+        c = self.configurator(cf.Options(config_source="standard"), hw=self.hw(heads="v1.3"))
         self.assertEqual(c.pick_electronics(ROOT, False), ("standard", STOCK))
         empty = self.tmp / "empty"
         empty.mkdir()
@@ -493,10 +508,16 @@ class TestElectronicsChoice(Base):
         self.assertEqual(seen[0][2], [cf.SRC_LBL_STD, cf.SRC_LBL_USR, cf.SRC_LBL_GEN, cf.SRC_LBL_SKIP])
         self.assertIn("  - стандартный: корень main, поддерживается автором (%s);" % STOCK, out)
         self.assertIn("(4 шт.)", out)
-        # чистая установка: по умолчанию - стандартный; плата без готового файла - генерация
+        # чистая установка: единственный h723-файл - под платы голов, по умолчанию генерация
         seen.clear()
         with mock.patch.object(ui, "ask_choice", fake_choice):
             res, _, _ = capture(self.configurator().pick_electronics, ROOT, False)
+        self.assertEqual(res, ("generate", ""))
+        self.assertEqual(seen[0][1], cf.SRC_LBL_GEN)
+        # есть файл под плату и головы - по умолчанию стандартный
+        seen.clear()
+        with mock.patch.object(ui, "ask_choice", fake_choice):
+            res, _, _ = capture(self.configurator(hw=self.hw(heads="v1.3")).pick_electronics, ROOT, False)
         self.assertEqual(res, ("standard", STOCK))
         self.assertEqual(seen[0][1], cf.SRC_LBL_STD)
         self.assertEqual(seen[1][1], STOCK)        # файл, подходящий плате
@@ -516,7 +537,7 @@ class TestElectronicsChoice(Base):
             return next(answers)
 
         with mock.patch.object(ui, "ask_choice", fake_choice):
-            res, _, err = capture(self.configurator().pick_electronics, ROOT, False)
+            res, _, err = capture(self.configurator(hw=self.hw(heads="ebb42")).pick_electronics, ROOT, False)
         self.assertEqual(res, ("user", "electronics_octopus_v1.1_f446_7x2209.cfg"))
         self.assertIn("user_configs: конфиги ведут пользователи", err)
         self.assertEqual(seen[1][0], "electronics_octopus_pro_v1.1_h723_5x2209_2xebb42.cfg")
@@ -641,12 +662,14 @@ def tree(root):
 
 
 class TestStageConfig(Base):
-    def run_stage(self, opts, hw=None, mcu=None, dry=False):
+    def run_stage(self, opts, hw=None, mcu=None, dry=False, reg=None):
         ui.opts.dry_run = dry
-        c = self.configurator(opts, hw)
+        c = self.configurator(opts, hw, reg=reg)
         if mcu:
             c.mcu = mcu
-        _, out, err = capture(c.stage_config)
+        res, out, err = capture(c.stage_config)
+        if isinstance(res, BaseException):      # capture возвращает исключение, не бросает
+            raise res
         return c, out, err
 
     def test_clean_install_standard(self):
@@ -684,12 +707,68 @@ class TestStageConfig(Base):
 
     def test_foreign_cfg_is_clean_install_with_backup(self):
         (self.pd / "config" / "printer.cfg").write_bytes((FIXTURES / "kiauh_printer.cfg").read_bytes())
-        c, out, err = self.run_stage(cf.Options(config_source="standard", modules="none"))
+        hw = self.hw(heads="v1.3")
+        mcu = cf.McuValues(bridge_uuid="821a4dc3b8eb", head_uuid=["bcc1147e110d", "21ad41ca6772"])
+        c, out, err = self.run_stage(cf.Options(config_source="standard", modules="none"), hw, mcu)
         self.assertIn("не похож на конфиг VOSTOK", err)
         self.assertIn("прежние файлы сохранены как *.bak-", err)
         files = tree(self.pd / "config")
         self.assertTrue(any(f.startswith("printer.cfg.bak-") for f in files))
         self.assertIn("[include printer_base.cfg]", files["printer.cfg"].decode("utf-8"))
+
+    def test_standard_head_file_rejected_and_rechosen_as_skip(self):
+        """heads=none + файл под платы голов: валидация отклоняет, пере-выбор -> skip, ничего не записано."""
+        self.seed_vostok(extra="\n[extruder]\nheater_pin: T9CB:PB10\n")   # висячая ссылка от прошлого запуска
+        ui.set_options(yes=False)
+        head_lbl = "%s (для схемы с платами голов)" % STOCK
+        answers = iter([head_lbl, cf.SRC_LBL_SKIP])   # 1-й выбор файла, затем источник skip
+        with mock.patch.object(ui, "have_tty", return_value=True), \
+                mock.patch.object(ui, "ask_yn", return_value=True) as ask, \
+                mock.patch.object(ui, "ask_choice", side_effect=lambda q, d, o: next(answers)):
+            c, out, err = self.run_stage(cf.Options(config_source="standard", modules="none"), self.hw(alps=0))
+        self.assertEqual(c.el_src, "skip")
+        self.assertIn("Конфиг не записан: пины ссылаются на платы, которых нет в итоговом printer.cfg", err)
+        self.assertIn("[mcu T0CB] нет, а пины есть:", err)
+        self.assertIn("Файл рассчитан на платы голов по CAN", err)
+        self.assertIn("Выбрать другой файл электроники?", ask.call_args_list[0][0][0])
+        self.assertIn("в существующем printer.cfg пины ссылаются на отсутствующие [mcu]", err)
+        self.assertIn("T9CB", err)
+        files = tree(self.pd / "config")
+        self.assertFalse([f for f in files if ".bak-" in f])           # ни записи, ни backup
+        self.assertIn("[include %s]" % STOCK, files["printer.cfg"].decode("utf-8"))
+
+    def test_standard_head_file_rejected_with_yes(self):
+        """-y и явно заданный файл под головы: валидация отклоняет, printer.cfg не изменён."""
+        self.seed_vostok()
+        ui.set_options(yes=True)
+        before = tree(self.pd / "config")
+        with self.assertRaises(VostokError) as cm:
+            self.run_stage(cf.Options(electronics=STOCK, modules="none"),
+                           self.hw(alps=0), cf.McuValues(main_serial="M1"))
+        self.assertIn("конфиг электроники не подходит к вашей схеме: printer.cfg не изменён", str(cm.exception))
+        self.assertEqual(tree(self.pd / "config"), before)
+
+    def test_yes_standard_without_matching_file_errors(self):
+        """-y + источник standard при heads=none (все файлы под головы): ошибка выбора, записи нет."""
+        self.seed_vostok()
+        ui.set_options(yes=True)
+        before = tree(self.pd / "config")
+        c = self.configurator(cf.Options(config_source="standard", modules="none"), self.hw(alps=0))
+        res, _, err = capture(c.stage_config)
+        self.assertIsInstance(res, VostokError)
+        self.assertIn("в standard нет electronics-файла под", str(res))
+        self.assertIn("без плат голов (файлы рассчитаны на T0CB/T1CB)", str(res))
+        self.assertIn("все файлы в standard рассчитаны на платы голов", err)
+        self.assertEqual(tree(self.pd / "config"), before)
+
+    def test_dry_run_warns_but_writes_nothing(self):
+        self.seed_vostok()
+        before = tree(self.pd / "config")
+        c, out, err = self.run_stage(cf.Options(electronics=STOCK, modules="none"),
+                                     self.hw(alps=0), cf.McuValues(main_serial="M1"), dry=True)
+        self.assertIn("[dry-run] при реальной записи конфиг был бы отклонён", err)
+        self.assertIn("[mcu T1CB] нет", err)
+        self.assertEqual(tree(self.pd / "config"), before)
 
     def test_dry_run_writes_nothing(self):
         self.seed_vostok()
@@ -756,6 +835,26 @@ class TestStageConfig(Base):
         self.assertIn("подставлено пинов по разъёмам BTT Manta M8P v2.0 (пресет, плата не проверена на железе):", out)
         self.assertIn("electronics_manta_m8p_v2.0_7x2209.cfg", os.listdir(self.pd / "config"))
 
+    def test_generate_naming_when_cfg_equals_chip(self):
+        """Своя плата из PR, у которой CFG равен чипу: генерация работает, имя файла по id с «_»,
+        а не ошибка «нужны --board-name и --board-file». Имена легаси-плат Octopus Pro не меняются."""
+        bdir = self.tmp / "boards"
+        bdir.mkdir()
+        text = (INSTALLER / "boards" / "fly-super8-pro-h723.board").read_text(encoding="utf-8")
+        (bdir / "my-board-h723.board").write_text(
+            text.replace('CFG="fly-super8-pro-h723"', 'CFG="stm32h723xx"'), encoding="utf-8")
+        reg = Registry(bdir)
+        hw = cf.Hardware(reg, main_board="my-board-h723", heads="none", alps_count=0, mode="usb")
+        hw.set_head_names()
+        c, out, err = self.run_stage(cf.Options(config_source="generate", drivers="all=2209", modules="none"),
+                                     hw, reg=reg)
+        self.assertIn("Эталонного конфига нет: пины моторов и драйверов останутся пустыми", out)
+        self.assertIn("конфиг электроники сгенерирован: electronics_my_board_h723_7x2209.cfg", out)
+        self.assertIn("electronics_my_board_h723_7x2209.cfg", os.listdir(self.pd / "config"))
+        # легаси-плата (CFG == чип, известна board_naming) генерируется со старым именем
+        c2, out2, _ = self.run_stage(cf.Options(config_source="generate", drivers="all=2209", modules="none"))
+        self.assertIn("конфиг электроники сгенерирован: electronics_octopus_pro_v1.1_h723_7x2209.cfg", out2)
+
     def test_download_path(self):
         src = self.tmp / "arch"
         shutil_copy_tree(ROOT, src / "vostok_configuration-main")
@@ -764,6 +863,7 @@ class TestStageConfig(Base):
             t.add(src / "vostok_configuration-main", arcname="vostok_configuration-main")
         c, out, err = self.run_stage(cf.Options(config_source="standard", modules="none"), self.hw(heads="v1.3"))
         self.assertTrue((self.pd / "config" / "printer.cfg").is_file())      # локальный корень
+        self.assertIn("Конфигурация из локального каталога (VOSTOK_CFG_LOCAL): %s" % ROOT, out)
         import shutil
         shutil.rmtree(self.pd / "config")
         (self.pd / "config").mkdir()
@@ -771,13 +871,15 @@ class TestStageConfig(Base):
                               cfg_local="0", cfg_tarball="file://" + str(tarball))
         _, out, _ = capture(c.stage_config)
         self.assertNotIn("локального клона", out)
+        self.assertIn("Конфигурация скачана: file://" + str(tarball), out)   # одна фраза, без «(скачано) (скачано)»
         self.assertEqual((self.pd / "config" / STOCK).read_bytes(), (ROOT / STOCK).read_bytes())
         self.assertTrue((self.pd / "config" / "postprocessing").is_dir())
 
     def test_download_errors(self):
         c = self.configurator(cf.Options(config_source="standard"), cfg_local="0", cfg_tarball="file:///nonexistent.tgz")
         res, _, _ = capture(c.stage_config)
-        self.assertEqual(str(res), "не удалось скачать file:///nonexistent.tgz")
+        self.assertEqual(str(res), "не удалось скачать file:///nonexistent.tgz: задайте VOSTOK_CFG_LOCAL=<каталог> "
+                                   "с конфигурацией для работы без сети")
         bad = self.tmp / "bad.tgz"
         bad.write_text("не архив", encoding="utf-8")
         c = self.configurator(cf.Options(config_source="standard"), cfg_local="0", cfg_tarball="file://" + str(bad))
@@ -791,6 +893,18 @@ class TestStageConfig(Base):
         c = self.configurator(cf.Options(config_source="standard"), cfg_local="0", cfg_tarball="file://" + str(empty))
         res, _, _ = capture(c.stage_config)
         self.assertEqual(str(res), "в архиве нет printer.cfg/printer_base.cfg")
+
+    def test_cfg_source_label(self):
+        self.assertEqual(cf._cfg_source_label(
+            "https://codeload.github.com/dmitry-sorkin/vostok_configuration/tar.gz/refs/heads/main"),
+            "dmitry-sorkin/vostok_configuration (main)")
+        self.assertEqual(cf._cfg_source_label(
+            "https://github.com/ejcom/vostok_configuration/archive/refs/heads/main.tar.gz"),
+            "ejcom/vostok_configuration (main)")
+        self.assertEqual(cf._cfg_source_label("file:///tmp/x.tgz"), "file:///tmp/x.tgz")
+        # о скачивании говорит фраза целиком - без «(… скачано) (скачано)» (живой прогон 1.11)
+        self.assertNotIn("скачано", cf._cfg_source_label(
+            "https://codeload.github.com/dmitry-sorkin/vostok_configuration/tar.gz/refs/heads/main"))
 
     def test_tarball_path_traversal_is_skipped(self):
         evil = self.tmp / "evil.tgz"
@@ -838,10 +952,11 @@ class TestStageConfig(Base):
         self.assertIn("не удалось скачать", str(cm.exception))
 
     def test_local_cfg_root(self):
-        self.assertEqual(self.configurator(cfg_local=str(ROOT)).local_cfg_root(), ROOT)
-        for mode in ("0", "no", "off"):
+        # по умолчанию и при auto/0/no/off конфигурация скачивается из репозитория автора
+        for mode in (None, "auto", "0", "no", "off"):
             self.assertIsNone(self.configurator(cfg_local=mode).local_cfg_root())
-        self.assertIsNone(self.configurator(cfg_local=str(self.tmp)).local_cfg_root())    # явный путь без printer.cfg
+        self.assertEqual(self.configurator(cfg_local=str(ROOT)).local_cfg_root(), ROOT)
+        self.assertIsNone(self.configurator(cfg_local=str(self.tmp)).local_cfg_root())    # путь без printer.cfg
 
         def clone(root, base=True):
             """Минимальный клон vostok_configuration: printer.cfg и (если base) printer_base.cfg."""
@@ -851,23 +966,16 @@ class TestStageConfig(Base):
                 (root / "printer_base.cfg").touch()
             return root
 
-        def auto(install_dir):
-            return self.configurator(cfg_local="auto", install_dir=install_dir).local_cfg_root()
-
+        # клон рядом (и в каталоге над установщиком) больше не подхватывается автоматически
         home = self.tmp / "home"
         inside = home / "vostok_configuration" / "installer"    # старый лейаут: установщик внутри клона
         separate = home / "vostok-installer"                    # отдельный репозиторий, клоны рядом
-        self.assertIsNone(auto(inside))                         # клона нет - скачивать
-        self.assertIsNone(auto(separate))
         cfg = clone(home / "vostok_configuration")
-        self.assertEqual(auto(inside), cfg)                     # родитель установщика
-        self.assertEqual(auto(separate), cfg)                   # соседний клон vostok_configuration
+        for inst in (inside, separate):
+            self.assertIsNone(self.configurator(cfg_local="auto", install_dir=inst).local_cfg_root())
+            self.assertEqual(self.configurator(cfg_local=str(cfg), install_dir=inst).local_cfg_root(), cfg)
         (cfg / "printer_base.cfg").unlink()
-        self.assertIsNone(auto(inside))                         # неполный клон не считается
-        self.assertIsNone(auto(separate))
-        (cfg / "printer_base.cfg").touch()
-        clone(home)                                             # родитель - тоже клон: он раньше соседнего
-        self.assertEqual(auto(separate), home)
+        self.assertIsNone(self.configurator(cfg_local=str(cfg)).local_cfg_root())    # неполный каталог не считается
 
 
 def shutil_copy_tree(src, dst):
@@ -878,6 +986,14 @@ def shutil_copy_tree(src, dst):
 # --------------------------------------------------------------------------- модули и пины
 
 class TestModules(Base):
+    def test_eecho_goes_to_log(self):
+        """Строки без цвета (списки конфликтов, проблемы конфига) - не только на экран, но и в журнале:
+        в меню экран закрыт окном вопроса, журнал остаётся единственной записью, что там было."""
+        log = self.tmp / "configure.log"
+        ui.set_options(yes=True, dry_run=False, log_file=log)
+        cf._eecho("  - PA0: [extruder] heater_pin; [heater_generic chamber_heater] heater_pin")
+        self.assertIn("PA0: [extruder] heater_pin", log.read_text(encoding="utf-8"))
+
     def test_module_wanted(self):
         c = self.configurator(cf.Options(modules="all"))
         self.assertTrue(c.module_wanted("chamber_heater", "L", "chamber_heater.cfg"))

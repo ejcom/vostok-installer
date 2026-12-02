@@ -51,15 +51,17 @@ class TestParseArgs(Base):
         o = self.parse("--main", "h723", "--heads", "v2", "--alps", "2", "--electronics", "e.cfg", "--config-source", "user",
                        "--drivers", "all=2209", "--reference", "none", "--modules", "all", "--only-detect", "--dry-run",
                        "--skip-software", "--skip-flash", "--skip-config", "--skip-button", "--skip-theme",
+                       "--skip-klipperscreen",
                        "--skip-board", "alps0", "--skip-board", "heads", "--reflash", "--main-flash", "katapult",
-                       "--heads-flash", "can", "--check-can", "--upgrade", "-y")
+                       "--heads-flash", "can", "--alps-flash", "katapult", "--check-can", "--upgrade", "-y")
         c = o.conf
         self.assertEqual((c.main, c.heads, c.alps, c.electronics, c.config_source, c.drivers, c.reference, c.modules, c.only_detect),
                          ("h723", "v2", "2", "e.cfg", "user", "all=2209", "none", "all", True))
-        self.assertEqual((o.only_detect, o.dry_run, o.skip_software, o.skip_flash, o.skip_config, o.skip_button, o.skip_theme),
-                         (True,) * 7)
-        self.assertEqual((o.skip_boards, o.reflash, o.main_flash, o.heads_flash, o.check_can, o.upgrade, o.yes),
-                         (["alps0", "heads"], True, "katapult", "can", True, True, True))
+        self.assertEqual((o.only_detect, o.dry_run, o.skip_software, o.skip_flash, o.skip_config, o.skip_button, o.skip_theme,
+                          o.skip_klipperscreen),
+                         (True,) * 8)
+        self.assertEqual((o.skip_boards, o.reflash, o.main_flash, o.heads_flash, o.alps_flash, o.check_can, o.upgrade, o.yes),
+                         (["alps0", "heads"], True, "katapult", "can", "katapult", True, True, True))
         self.assertTrue(ui.opts.yes and ui.opts.dry_run)
 
     def test_h36_is_alias_of_heads(self):
@@ -67,7 +69,10 @@ class TestParseArgs(Base):
 
     def test_defaults(self):
         o = self.parse()
-        self.assertEqual((o.skip_boards, o.dry_run, o.yes, o.main_flash, o.heads_flash, o.conf.main), ([], False, False, "", "", ""))
+        self.assertEqual((o.skip_boards, o.dry_run, o.yes, o.main_flash, o.heads_flash, o.alps_flash, o.conf.main),
+                         ([], False, False, "", "", "", ""))
+        self.assertFalse(o.skip_klipperscreen)                    # KlipperScreen ставится по умолчанию
+        self.assertIn("--skip-klipperscreen  не ставить KlipperScreen (сенсорный экран)", install.USAGE)
 
     def test_errors(self):
         cases = [(["--main"], "--main требует аргумент"), (["--h36"], "--h36 требует аргумент"),
@@ -75,6 +80,7 @@ class TestParseArgs(Base):
                  (["--heads", "x"], "--heads: none, v1.3, v2, ebb36-gen2, ebb36-v1.0, ebb42, ebb42-gen2, sht36-v2"),
                  (["--config-source", "x"], "--config-source: standard, user, generate или skip"),
                  (["--main-flash", "x"], "--main-flash: dfu или katapult"), (["--heads-flash", "x"], "--heads-flash: dfu или can"),
+                 (["--alps-flash", "x"], "--alps-flash: dfu или katapult"), (["--alps-flash"], "--alps-flash требует аргумент"),
                  (["--alps", "3"], "--alps: 0, 1 или 2"), (["--skip-board", "x"], "--skip-board: alps, alps0, alps1, main или heads"),
                  (["--bogus"], "неизвестная опция: --bogus")]
         for args, msg in cases:
@@ -108,7 +114,22 @@ class TestParseArgs(Base):
         self.assertIn("Выбор главной платы: install_vostok.sh --main <id|алиас>.", t)
 
     def test_usage_text_tail(self):
-        self.assertTrue(install.USAGE.endswith("Переменные окружения: PRINTER_DATA, KLIPPER_DIR, KATAPULT_DIR, KIAUH_DIR, CAN_IFACE (can0).\n"))
+        self.assertTrue(install.USAGE.endswith(
+            "Переменные окружения: PRINTER_DATA, KLIPPER_DIR, KATAPULT_DIR, KIAUH_DIR, KS_DIR, CAN_IFACE (can0).\n"))
+
+
+class TestPrintBoards(Base):
+    def test_broken_board_printed_not_fatal(self):
+        """Битый .board (например, из чужого PR) не прерывает --list-boards: строка с причиной."""
+        bdir = self.tmp / "boards"
+        bdir.mkdir()
+        shutil.copy(INSTALLER / "boards" / "alps.board", bdir / "alps.board")
+        (bdir / "broken.board").write_text('LABEL="Битая"\n', encoding="utf-8")
+        install.print_boards(Registry(bdir))
+        text = self.out.getvalue()
+        self.assertIn("[alps]", text)                       # исправная плата на месте
+        self.assertIn("ОШИБКА: boards:", text)
+        self.assertIn("broken", text)
 
 
 class TestChooseHeadsFlash(Base):
@@ -145,9 +166,42 @@ class TestChooseHeadsFlash(Base):
             self.assertIn("canbus_uuid будет вычислен по UID чипа", self.out.getvalue())
 
 
+class TestChooseAlpsFlash(Base):
+    def test_variants(self):
+        for kw, expected in (({"alps": 0}, "dfu"), ({"alps": 2, "skip_flash": True}, "dfu"),
+                             ({"alps": 2, "only_detect": True}, "dfu"), ({"alps": 2, "dry_run": True}, "dfu"),
+                             ({"alps": 2, "alps_flash": "katapult"}, "katapult"),
+                             ({"alps": 2, "alps_flash": "dfu"}, "dfu")):
+            c = self.ctx(**kw)
+            install.choose_alps_flash(c)
+            self.assertEqual(c.res.alps_way, expected, kw)
+        ui.set_options(yes=True)
+        c = self.ctx(alps=2)
+        install.choose_alps_flash(c)
+        self.assertEqual(c.res.alps_way, "dfu")
+        ui.set_options(yes=False)
+        c = self.ctx(alps=2)
+        with mock.patch.object(ui, "have_tty", return_value=False):
+            install.choose_alps_flash(c)
+        self.assertEqual(c.res.alps_way, "dfu")
+
+    def test_asks(self):
+        c = self.ctx(alps=2)
+        with mock.patch.object(ui, "have_tty", return_value=True):
+            with mock.patch.object(ui, "ask_choice", side_effect=lambda q, d, opts: opts[1]) as ac:
+                install.choose_alps_flash(c)
+            self.assertEqual(c.res.alps_way, "katapult")
+            self.assertIn("Если katapult уже на плате (прошлая попытка), на запросе DFU ответьте s", self.out.getvalue())
+            self.assertEqual(ac.call_args[0][0], "Как прошивать ALPS?")
+            with mock.patch.object(ui, "ask_choice", side_effect=lambda q, d, opts: opts[0]):
+                install.choose_alps_flash(c)
+            self.assertEqual(c.res.alps_way, "dfu")
+
+
 class TestPlan(Base):
     def test_plan_texts(self):
         c = self.ctx(main="fly-c8", heads="ebb42", alps=1, way="can")
+        c.res.alps_way = "katapult"
         install.print_plan(c)
         t = self.text()
         self.assertIn("Главная плата: Mellow FLY-C8, режим: мост USB-CAN (по гайду)", t)
@@ -162,6 +216,34 @@ class TestPlan(Base):
         self.out.truncate(0)
         install.print_plan(c)
         self.assertIn("canbus_uuid плат голов и моста вычисляются по UID чипов", self.out.getvalue())
+
+    def test_plan_alps_dfu_way(self):
+        c = self.ctx(alps=2)
+        install.print_plan(c)
+        t = self.text()
+        self.assertIn("  1. ALPS левый (T0): katapult и Klipper за один сеанс DFU", t)
+        self.assertIn("  2. ALPS правый (T1): katapult и Klipper за один сеанс DFU", t)
+        self.assertNotIn("ещё не проверена", t)          # путь проверен на железе (ALPS_DFU_VERIFIED)
+        c.res.alps_way = "katapult"
+        self.out.seek(0), self.out.truncate()
+        self.err.seek(0), self.err.truncate()
+        install.print_plan(c)
+        self.assertIn("  1. ALPS левый (T0): katapult через DFU, затем Klipper", self.text())
+
+    def test_plan_alps_expected_serials(self):
+        c = self.ctx(alps=2)
+        c.res.alps_expected = ["S1", "S2"]
+        install.print_plan(c)
+        t = self.text()
+        self.assertIn("  1. ALPS левый (T0), в printer.cfg S1: katapult и Klipper за один сеанс DFU", t)
+        self.assertIn("  2. ALPS правый (T1), в printer.cfg S2:", t)
+        self.assertIn("Порядок ALPS: первым подключайте датчик ЛЕВОЙ головы (T0), вторым - правой (T1)", t)
+        c.res.alps_expected = ["", ""]
+        self.out.seek(0), self.out.truncate()
+        self.err.seek(0), self.err.truncate()
+        install.print_plan(c)
+        self.assertNotIn("Порядок ALPS", self.text())
+        self.assertIn("  1. ALPS левый (T0): katapult", self.text())
 
 
 class TestSkipAlps(Base):
@@ -218,6 +300,76 @@ class TestSkipAlps(Base):
             self.assertFalse(install.alps_try_skip(self.c, 0))
         self.c.opts.skip_boards = ["alps"]
         self.assertTrue(install.alps_try_skip(self.c, 0))                       # как в bash: --skip-board сильнее --reflash
+
+
+class TestAlpsOrder(Base):
+    """Порядок и подписи ALPS из существующего printer.cfg ([mcu alps] -> левый/T0)."""
+
+    def write_cfg(self, alps="S1", t1="S2"):
+        (self.env.printer_cfg_dir / "printer.cfg").write_text(
+            "[include printer_base.cfg]\n\n[mcu]\nserial: /dev/serial/by-id/usb-Klipper_stm32h723xx_M1-if00\n\n"
+            "[mcu alps]\nserial: /dev/serial/by-id/usb-Klipper_stm32f072xb_%s-if00\n\n"
+            "[mcu alps_t1]\nserial: /dev/serial/by-id/usb-Klipper_stm32f072xb_%s-if00\n" % (alps, t1),
+            encoding="utf-8")
+
+    def test_read_alps_expected(self):
+        self.assertEqual(install.read_alps_expected(self.ctx(alps=2)), ["", ""])       # printer.cfg нет
+        self.write_cfg()
+        self.assertEqual(install.read_alps_expected(self.ctx(alps=2)), ["S1", "S2"])
+        (self.env.printer_cfg_dir / "printer.cfg").write_text("hello\n", encoding="utf-8")
+        self.assertEqual(install.read_alps_expected(self.ctx(alps=2)), ["", ""])       # не vostok-конфиг
+
+    def test_candidates_prefer_printer_cfg(self):
+        c = self.ctx(alps=2)
+        self.touch_byid("usb-Klipper_stm32f072xb_S1-if00", "usb-Klipper_stm32f072xb_S2-if00")
+        c.res.alps_expected = ["S2", "S1"]
+        c.res.prev_devices = [Device("S1", "stm32f072xb.config", "usb"), Device("S2", "stm32f072xb.config", "usb")]
+        self.assertEqual(install.alps_candidates(c), ["S2", "S1"])     # printer.cfg важнее devices.tsv
+        c.res.alps_expected = ["", "GONE"]
+        self.assertEqual(install.alps_candidates(c), ["S1", "S2"])     # GONE (нет в by-id) отсеется
+
+    def test_order_changed(self):
+        c = self.ctx(alps=2)
+        self.assertFalse(install.alps_order_changed(c))
+        c.res.alps_expected = ["S1", "S2"]
+        c.res.mcu.alps_serial = ["S1", "S2"]
+        self.assertFalse(install.alps_order_changed(c))
+        c.res.mcu.alps_serial = ["S2", "S1"]
+        self.assertTrue(install.alps_order_changed(c))
+        c.res.mcu.alps_serial = ["DRYRUN", "DRYRUN"]
+        self.assertFalse(install.alps_order_changed(c))                # dry-run молчит
+        c.res.mcu.alps_serial = ["S2", "S9"]
+        self.assertFalse(install.alps_order_changed(c))                # другой состав - не перестановка
+
+    def test_stage_flash_warns_on_swapped_order(self):
+        c = self.ctx(alps=2)
+        c.res.alps_expected = ["S1", "S2"]
+        c.res.mcu.alps_serial = ["S2", "S1"]
+        stages = ("stage_flash_alps", "stage_flash_heads_dfu", "stage_flash_main", "stage_heads_uuid_check")
+        with mock.patch.object(c.updater, "klipper_units", return_value=[]):
+            for name in stages:
+                p = mock.patch.object(install, name)
+                p.start()
+                self.addCleanup(p.stop)
+            install.stage_flash(c)
+        self.assertIn("порядок датчиков ALPS изменился относительно printer.cfg", self.text())
+        c.res.mcu.alps_serial = ["S1", "S2"]
+        self.out.seek(0), self.out.truncate()
+        self.err.seek(0), self.err.truncate()
+        with mock.patch.object(c.updater, "klipper_units", return_value=[]):
+            install.stage_flash(c)
+        self.assertNotIn("порядок датчиков ALPS изменился", self.text())
+
+    def test_stage_flash_alps_prints_expected_serial(self):
+        c = self.ctx(alps=1)
+        c.res.alps_expected = ["S1", ""]
+        with mock.patch.object(install, "alps_try_skip", side_effect=lambda ctx, i: False), \
+                mock.patch.object(install, "make_alps_job", side_effect=lambda fl, i, start: i), \
+                mock.patch.object(install, "flash_with_retry"):
+            install.stage_flash_alps(c)
+        self.assertIn("== ALPS левый (T0), в printer.cfg S1 ==", self.out.getvalue())
+        self.assertIn("Подключите датчик с serial S1: в printer.cfg он записан как [mcu alps] (левый (T0))",
+                      self.out.getvalue())
 
 
 class TestSkipHeads(Base):
@@ -375,14 +527,23 @@ class TestStages(Base):
         c = self.ctx(alps=2)
         jobs = []
         with mock.patch.object(install, "alps_try_skip", side_effect=[True, False]), \
-                mock.patch.object(install, "make_alps_job", side_effect=lambda fl, i: jobs.append(i) or i), \
+                mock.patch.object(install, "make_alps_job", side_effect=lambda fl, i, start: jobs.append((i, start)) or i), \
                 mock.patch.object(install, "flash_with_retry") as fw:
             install.stage_flash_alps(c)
-        self.assertEqual(jobs, [1])
+        self.assertEqual(jobs, [(1, "dfuall")])
         fw.assert_called_once()
         t = self.out.getvalue()
         self.assertIn("== ALPS левый (T0) ==", t)
+        self.assertIn("Способ: katapult и Klipper за один сеанс DFU.", t)
         self.assertEqual(t.count("Датчик ALPS подключите USB-кабелем к хосту"), 1)
+        c.res.alps_way = "katapult"
+        jobs.clear()
+        with mock.patch.object(install, "alps_try_skip", side_effect=lambda ctx, i: False), \
+                mock.patch.object(install, "make_alps_job", side_effect=lambda fl, i, start: jobs.append(start) or i), \
+                mock.patch.object(install, "flash_with_retry"):
+            install.stage_flash_alps(c)
+        self.assertEqual(jobs, ["full", "full"])
+        self.assertIn("Способ: katapult через DFU, затем Klipper через katapult.", self.out.getvalue())
 
     def test_heads_katapult_and_dfu_stages(self):
         c = self.ctx(heads="v1.3", way="can")
@@ -506,19 +667,99 @@ class TestStartButtonTheme(Base):
         d = self.env.install_dir
         c = self.ctx()
         self.runner.on((str(d / "install_fluidd_button.sh"),), 1)
-        self.runner.on((str(d / "install_fluidd_theme.sh"),), 0)
+        self.runner.on((str(d / "install_fluidd_theme.sh"),), 0, "тема включена\n")   # вывод обёртки - на экран (tee)
         install.stage_button(c)
         self.assertIn("кнопку установить не удалось; позже: %s/install_fluidd_button.sh" % d, self.err.getvalue())
         self.assertEqual(c.finish_rc, 1)
         c = self.ctx()
-        install.stage_theme(c)
+        with mock.patch.object(install, "wait_moonraker", return_value=True):
+            install.stage_theme(c)
         self.assertEqual((self.runner.called(str(d / "install_fluidd_theme.sh"), "-y"), c.finish_rc), (1, 0))
         self.assertEqual(self.runner.called(str(d / "install_klipperscreen_theme.sh")), 0)    # нет KlipperScreen
         (self.home / "KlipperScreen" / "styles").mkdir(parents=True)
         self.runner.on((str(d / "install_klipperscreen_theme.sh"),), 1)
-        install.stage_theme(c)
+        with mock.patch.object(install, "wait_moonraker", return_value=True):
+            install.stage_theme(c)
         self.assertEqual(c.finish_rc, 1)
         self.assertIn("тему KlipperScreen установить не удалось", self.err.getvalue())
+        # обёртки - с tee: их вывод попадает в буфер этапа меню и в журнал, иначе причина сбоя
+        # (живой прогон 1.11: тема не включилась) видна только на экране, пока окно итога её закроет
+        self.assertEqual(self.runner.tee_flags[-3:], [True, True, True])
+        self.assertIn("тема включена", self.out.getvalue())
+        self.assertEqual(self.runner.systemctl_calls, [])          # тема не встала - KlipperScreen не перезапускаем
+
+    def test_theme_restarts_ks(self):
+        """KlipperScreen ставится штатным скриптом, который запускает службу ещё до того, как тема существует:
+        после успешной темы службу перезапускаем. Юнита нет («как приложение») или тема не встала - не трогаем.
+        Скрипт темы получает тот же каталог (KS_DIR), что и этап установки KlipperScreen."""
+        d, ks = self.env.install_dir, str(self.home / "KlipperScreen")
+        (self.home / "KlipperScreen" / "styles").mkdir(parents=True)
+        unit = self.tmp / "KlipperScreen.service"
+        for wrap in ("install_fluidd_theme.sh", "install_klipperscreen_theme.sh"):
+            self.runner.on((str(d / wrap),), 0)                   # обе темы встали
+        c = self.ctx()                                             # юнита нет: тему ставим, службу не трогаем
+        # путь юнита подменяем и здесь: иначе тест смотрит на настоящий /etc/systemd/system (на машине, где
+        # KlipperScreen установлен, - падал)
+        with mock.patch.object(install, "wait_moonraker", return_value=True), \
+                mock.patch.object(install, "KS_SERVICE_FILE", str(unit)):
+            install.stage_theme(c)
+        self.assertEqual(self.runner.kwargs[-1], {"env": {"KS_DIR": ks}})
+        self.assertEqual((self.runner.systemctl_calls, c.finish_rc), ([], 0))
+        unit.touch()
+        c = self.ctx()                                             # юнит есть: перезапуск после темы
+        with mock.patch.object(install, "wait_moonraker", return_value=True), \
+                mock.patch.object(install, "KS_SERVICE_FILE", str(unit)):
+            install.stage_theme(c)
+        self.assertEqual(self.runner.systemctl_calls, [("restart", "KlipperScreen")])
+        self.assertEqual(c.finish_rc, 0)
+        self.runner.systemctl_ok = False                           # перезапуск не удался: предупреждение
+        c = self.ctx()
+        with mock.patch.object(install, "wait_moonraker", return_value=True), \
+                mock.patch.object(install, "KS_SERVICE_FILE", str(unit)):
+            install.stage_theme(c)
+        self.assertIn("KlipperScreen не перезапущен", self.err.getvalue())
+        self.assertEqual((c.finish_rc, self.runner.systemctl_calls[-1]), (0, ("restart", "KlipperScreen")))
+        c = self.ctx()                                             # тема не встала: перезапуска нет
+        c.runner = FakeRunner(default_rc=1)                        # тема KlipperScreen - с кодом 1
+        c.runner.on((str(d / "install_fluidd_theme.sh"),), 0)
+        with mock.patch.object(install, "wait_moonraker", return_value=True), \
+                mock.patch.object(install, "KS_SERVICE_FILE", str(unit)):
+            install.stage_theme(c)
+        self.assertEqual((c.runner.systemctl_calls, c.finish_rc), ([], 1))
+
+    def test_theme_dry_run_shows_pending_ks(self):
+        """В dry-run KlipperScreen ещё нет (он ставится этапом ПО): тема показывается, если ставился бы."""
+        d = self.env.install_dir
+        c = self.ctx(dry_run=True)
+        c.runner.dry_run = True
+        install.stage_theme(c)
+        self.assertNotIn("install_klipperscreen_theme.sh", self.out.getvalue())
+        self.assertEqual(self.runner.systemctl_calls, [])
+        c = self.ctx(dry_run=True)
+        c.runner.dry_run = True
+        c.software.ks_pending = True
+        install.stage_theme(c)
+        self.assertIn("[dry-run] %s/install_klipperscreen_theme.sh -y" % d, self.out.getvalue())
+        self.assertEqual(self.runner.systemctl_calls, [("restart", "KlipperScreen")])
+
+    def test_theme_waits_for_moonraker(self):
+        """Установщик кнопки перезапускает Moonraker, а слушает порт тот не сразу (живой прогон 1.11:
+        тема не включилась): перед скриптом темы ждём готовности; не дождались - предупреждение,
+        скрипт всё равно запускается и сам повторяет запросы."""
+        d = self.env.install_dir
+        c = self.ctx()
+        self.runner.on((str(d / "install_fluidd_theme.sh"),), 0, "тема включена\n")
+        with mock.patch.object(install, "wait_moonraker", return_value=True) as wait:
+            install.stage_theme(c)
+        wait.assert_called_once()
+        self.assertEqual(wait.call_args[1], {"tries": 30})
+        self.assertEqual(c.finish_rc, 0)
+        self.assertIn("тема включена", self.out.getvalue())            # вывод обёртки - на экран (tee)
+        c = self.ctx()
+        with mock.patch.object(install, "wait_moonraker", return_value=False):
+            install.stage_theme(c)
+        self.assertIn("Moonraker не отвечает", self.err.getvalue())
+        self.assertEqual(self.runner.called(str(d / "install_fluidd_theme.sh"), "-y"), 2)
 
     def test_button_and_theme_dry_run(self):
         (self.home / "KlipperScreen" / "styles").mkdir(parents=True)
@@ -718,15 +959,17 @@ class TestRunPipeline(Base):
     """Порядок этапов run() и режимы выхода; сами этапы подменены."""
 
     STAGES = ("stage_preflight", "stage_packages", "stage_can", "stage_flash", "stage_config", "stage_start_klipper",
-              "stage_button", "stage_theme", "print_summary", "choose_heads_flash", "print_plan")
+              "stage_button", "stage_theme", "print_summary", "choose_heads_flash", "choose_alps_flash", "print_plan")
 
-    def run_pipeline(self, argv, answers=True, detect_heads="none"):
+    def run_pipeline(self, argv, answers=True, detect_heads="none", ks=True):
         o = install.parse_args(argv, self.env, REG)
         c = InstallContext(o, self.env, REG, self.runner, argv=list(argv))
         order = []
         hw = Hardware(REG, main_board="octopus-pro-h723", heads=detect_heads, mode="usb")
         patches = [mock.patch.object(install, n, side_effect=lambda *a, n=n: order.append(n)) for n in self.STAGES]
         patches += [mock.patch.object(Software, "stage_software", side_effect=lambda: order.append("stage_software")),
+                    mock.patch.object(Software, "stage_klipperscreen",
+                                      side_effect=lambda: order.append("stage_klipperscreen") or ks),
                     mock.patch.object(EnvChecks, "check_tools", side_effect=lambda need, after: order.append("tools%d%d" % (need, after))),
                     mock.patch.object(EnvChecks, "check_hw_requirements", side_effect=lambda h: order.append("hwreq")),
                     mock.patch.object(install.HardwareDetector, "detect", return_value=hw),
@@ -740,14 +983,23 @@ class TestRunPipeline(Base):
 
     def test_full_run(self):
         rc, order, c = self.run_pipeline(["-y"])
-        self.assertEqual(order, ["stage_preflight", "stage_packages", "stage_software", "tools11", "choose_heads_flash", "print_plan", "hwreq",
+        self.assertEqual(order, ["stage_preflight", "stage_packages", "stage_software", "stage_klipperscreen",
+                                 "tools11", "choose_heads_flash",
+                                 "choose_alps_flash", "print_plan", "hwreq",
                                  "stage_can", "stage_flash", "stage_config", "stage_start_klipper", "stage_button", "stage_theme",
                                  "print_summary"])
         self.assertEqual(rc, 0)
 
+    def test_klipperscreen_failure_is_not_fatal(self):
+        """KlipperScreen - необязательный компонент: установка продолжается, код возврата 1 («с замечаниями»)."""
+        rc, order, c = self.run_pipeline(["-y"], ks=False)
+        self.assertEqual(order[order.index("stage_software") + 1], "stage_klipperscreen")
+        self.assertEqual((rc, c.finish_rc), (1, 1))
+        self.assertIn("stage_theme", order)                       # темы ставятся и без KlipperScreen
+
     def test_only_detect_stops_after_plan(self):
         rc, order, _ = self.run_pipeline(["--only-detect"])
-        self.assertEqual(order, ["stage_preflight", "tools10", "choose_heads_flash", "print_plan", "hwreq"])
+        self.assertEqual(order, ["stage_preflight", "tools10", "choose_heads_flash", "choose_alps_flash", "print_plan", "hwreq"])
         self.assertEqual(rc, 0)
 
     def test_declined_plan(self):
@@ -763,12 +1015,43 @@ class TestRunPipeline(Base):
 
     def test_skip_flags(self):
         rc, order, _ = self.run_pipeline(["-y", "--skip-software", "--skip-flash", "--skip-button", "--skip-theme"])
-        self.assertEqual(order, ["stage_preflight", "tools00", "choose_heads_flash", "print_plan", "stage_start_klipper", "print_summary"])
+        # KlipperScreen - отдельный этап: --skip-software его не пропускает (на готовом принтере ставят
+        # только KlipperScreen и темы; живой прогон 2026-12-02)
+        self.assertEqual(order, ["stage_preflight", "stage_klipperscreen", "tools00", "choose_heads_flash",
+                                 "choose_alps_flash", "print_plan", "stage_start_klipper", "print_summary"])
         self.assertIn("Прошивка пропущена (--skip-flash): serial/UUID для printer.cfg неизвестны, впишите [mcu ...] вручную",
                       self.out.getvalue())
         rc, order, _ = self.run_pipeline(["-y", "--skip-config"])
         self.assertNotIn("stage_config", order)
         self.assertIn("stage_flash", order)
+        self.assertIn("stage_klipperscreen", order)
+        # готовый принтер (мастер: только KlipperScreen и темы) - printer.cfg не трогали, «впишите [mcu]» ни при чём
+        before = len(self.out.getvalue())
+        rc, order, _ = self.run_pipeline(["-y", "--skip-software", "--skip-flash", "--skip-config", "--skip-button",
+                                          "--skip-theme"])
+        self.assertEqual(rc, 0)
+        text = self.out.getvalue()[before:]                         # вывод только этого запуска
+        self.assertIn("Прошивка пропущена (--skip-flash), конфигурация принтера не менялась (--skip-config)", text)
+        self.assertNotIn("впишите [mcu", text)
+
+    def test_skip_klipperscreen_flag(self):
+        """--skip-klipperscreen - единственный способ пропустить этап: настоящий stage_klipperscreen
+        печатает «пропущен» и ничего не запускает (прочие этапы подменены)."""
+        o = install.parse_args(["-y", "--skip-software", "--skip-flash", "--skip-klipperscreen"], self.env, REG)
+        c = InstallContext(o, self.env, REG, self.runner)
+        hw = Hardware(REG, main_board="octopus-pro-h723", heads="none", mode="usb")
+        with contextlib.ExitStack() as st:
+            for n in self.STAGES:
+                st.enter_context(mock.patch.object(install, n))
+            for p in (mock.patch.object(EnvChecks, "check_tools"), mock.patch.object(EnvChecks, "check_hw_requirements"),
+                      mock.patch.object(install, "choose_heads_flash"), mock.patch.object(install, "choose_alps_flash"),
+                      mock.patch.object(install.HardwareDetector, "detect", return_value=hw),
+                      mock.patch.object(install.os, "geteuid", return_value=1000)):
+                st.enter_context(p)
+            rc = install.run(c)
+        self.assertEqual((rc, c.finish_rc), (0, 0))
+        self.assertIn("KlipperScreen пропущен (--skip-klipperscreen)", self.out.getvalue())
+        self.assertEqual(self.runner.called("git", "clone", self.env.klipperscreen_repo_url), 0)
 
     def test_check_can_flow_and_root(self):
         o = install.parse_args(["--check-can", "-y"], self.env, REG)

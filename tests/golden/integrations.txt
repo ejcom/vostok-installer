@@ -230,9 +230,12 @@ $ install_klipperscreen_theme.sh --dry-run -y
 == Включение темы ==
 [dry-run] theme = vostok в <CASE>/pd/config/KlipperScreen.conf
 
+== Настройки KlipperScreen ==
+[dry-run] language = ru, screen_blanking = off, screen_blanking_printing = off, font_size = small в <CASE>/pd/config/KlipperScreen.conf
+
 == Готово ==
-Перезапустите KlipperScreen: sudo systemctl restart KlipperScreen
-(или выберите тему "vostok" в Настройки -> Тема — применяется сразу).
+Перезапустите KlipperScreen: sudo systemctl restart KlipperScreen — язык и шрифт читаются при старте.
+(или выберите тему "vostok" в Настройки -> Тема: она применяется сразу, язык и шрифт — после перезапуска).
 Удалить: <INSTALL>/install_klipperscreen_theme.sh --uninstall
 $ install_klipperscreen_theme.sh -y --no-activate
 # rc=0
@@ -247,8 +250,8 @@ $ install_klipperscreen_theme.sh -y --no-activate
 шрифт установлен
 
 == Готово ==
-Перезапустите KlipperScreen: sudo systemctl restart KlipperScreen
-(или выберите тему "vostok" в Настройки -> Тема — применяется сразу).
+Перезапустите KlipperScreen: sudo systemctl restart KlipperScreen — язык и шрифт читаются при старте.
+(или выберите тему "vostok" в Настройки -> Тема: она применяется сразу, язык и шрифт — после перезапуска).
 Удалить: <INSTALL>/install_klipperscreen_theme.sh --uninstall
 ## дерево pd
 config/KlipperScreen.conf	28	92d5a227bff4738d
@@ -270,16 +273,60 @@ $ install_klipperscreen_theme.sh -y
 == Включение темы ==
 KlipperScreen.conf: обновлён (была тема: material-dark)
 
+== Настройки KlipperScreen ==
+KlipperScreen.conf обновлён:
+  язык: system_lang -> ru
+  гашение экрана: 3600 -> off
+  гашение при печати: 3600 -> off
+  шрифт: medium -> small
+
 == Готово ==
-Перезапустите KlipperScreen: sudo systemctl restart KlipperScreen
-(или выберите тему "vostok" в Настройки -> Тема — применяется сразу).
+Перезапустите KlipperScreen: sudo systemctl restart KlipperScreen — язык и шрифт читаются при старте.
+(или выберите тему "vostok" в Настройки -> Тема: она применяется сразу, язык и шрифт — после перезапуска).
 Удалить: <INSTALL>/install_klipperscreen_theme.sh --uninstall
 ## дерево pd
-config/KlipperScreen.conf	22	cf09ec53cd860e64
+config/KlipperScreen.conf	107	8042112d6306994e
 config/KlipperScreen.conf.bak-<ДАТА>	(резервная копия)
 ## файл config/KlipperScreen.conf
 [main]
 theme = vostok
+language = ru
+screen_blanking = off
+screen_blanking_printing = off
+font_size = small
+$ install_klipperscreen_theme.sh -y --lang en
+# rc=0
+
+== Проверки ==
+проверки пройдены
+
+== Тема в <CASE>/home/KlipperScreen/styles/vostok ==
+тема: <CASE>/home/KlipperScreen/styles/vostok (2 иконок)
+
+== Шрифт Tektur в <CASE>/home/.fonts ==
+шрифт установлен
+
+== Включение темы ==
+KlipperScreen.conf: без изменений (была тема: vostok)
+
+== Настройки KlipperScreen ==
+KlipperScreen.conf обновлён:
+  язык: ru -> en
+
+== Готово ==
+Перезапустите KlipperScreen: sudo systemctl restart KlipperScreen — язык и шрифт читаются при старте.
+(или выберите тему "vostok" в Настройки -> Тема: она применяется сразу, язык и шрифт — после перезапуска).
+Удалить: <INSTALL>/install_klipperscreen_theme.sh --uninstall
+## дерево pd
+config/KlipperScreen.conf	107	03989b489ae0c0ec
+config/KlipperScreen.conf.bak-<ДАТА>	(резервная копия)
+## файл config/KlipperScreen.conf
+[main]
+theme = vostok
+language = en
+screen_blanking = off
+screen_blanking_printing = off
+font_size = small
 $ install_klipperscreen_theme.sh -y --uninstall
 # rc=0
 
@@ -289,11 +336,15 @@ KlipperScreen.conf: обновлён
 удалён шрифт Tektur[wdth,wght].ttf
 Перезапустите KlipperScreen: sudo systemctl restart KlipperScreen
 ## дерево pd
-config/KlipperScreen.conf	29	ec9b94677770a479
+config/KlipperScreen.conf	114	c38cc1db143c6fc9
 config/KlipperScreen.conf.bak-<ДАТА>	(резервная копия)
 ## файл config/KlipperScreen.conf
 [main]
 theme = material-dark
+language = en
+screen_blanking = off
+screen_blanking_printing = off
+font_size = small
 ## дерево home
 .fonts/Tektur-OFL.txt	4385	ff4bb37f716836fe
 KlipperScreen/styles/material-dark/images/icon.svg	7	cd1fafe3cc7f06f5

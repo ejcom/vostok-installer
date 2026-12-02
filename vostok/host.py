@@ -33,6 +33,11 @@ CAN_IFACE_BODY = "allow-hotplug can0\niface can0 can static\n    bitrate 1000000
 NETWORKD_NETWORK = "/etc/systemd/network/80-can0.network"
 NETWORKD_LINK = "/etc/systemd/network/80-can0.link"
 
+KS_SERVICE_FILE = "/etc/systemd/system/KlipperScreen.service"   # юнит штатного скрипта KlipperScreen
+# Ответы штатному scripts/KlipperScreen-install.sh вместо его вопросов: отдельная служба (SERVICE),
+# X11 (BACKEND), не ставить NetworkManager (NETWORK) - иначе скрипт ставит его и перезагружает систему
+KS_INSTALL_ENV = {"SERVICE": "Y", "BACKEND": "X", "NETWORK": "N"}
+
 
 # ------------------------------------------------------------------ модель данных
 
@@ -47,11 +52,13 @@ class Options:
     skip_config: bool = False
     skip_button: bool = False
     skip_theme: bool = False
+    skip_klipperscreen: bool = False
     upgrade: bool = False
     skip_boards: List[str] = field(default_factory=list)   # alps|alps0|alps1|main|heads
     reflash: bool = False
     main_flash: str = ""            # dfu|katapult
     heads_flash: str = ""           # dfu|can
+    alps_flash: str = ""            # dfu|katapult
     check_can: bool = False
     yes: bool = False
 
@@ -72,6 +79,8 @@ class Env:
     klipper_branch: str
     katapult_repo_url: str
     kiauh_repo_url: str
+    ks_dir: str                             # KlipperScreen (KS_DIR - та же переменная, что у скрипта темы)
+    klipperscreen_repo_url: str
     min_free_mb: int = 2048
     min_mem_mb: int = 1024
     kernel_config: str = ""
@@ -101,6 +110,8 @@ class Env:
             klipper_branch=e.get("KLIPPER_BRANCH") or "generic-cartesian",
             katapult_repo_url=e.get("KATAPULT_REPO_URL") or "https://github.com/Arksine/katapult",
             kiauh_repo_url=e.get("KIAUH_REPO_URL") or "https://github.com/dw-0/kiauh",
+            ks_dir=e.get("KS_DIR") or home + "/KlipperScreen",
+            klipperscreen_repo_url=e.get("KLIPPERSCREEN_REPO_URL") or "https://github.com/KlipperScreen/KlipperScreen",
             min_free_mb=num("MIN_FREE_MB", 2048), min_mem_mb=num("MIN_MEM_MB", 1024),
             kernel_config=e.get("KERNEL_CONFIG") or "", user_groups=e.get("USER_GROUPS") or "",
             user_groups_db=e.get("USER_GROUPS_DB") or "")
@@ -157,6 +168,10 @@ class Results:
     head_dfu_done: List[bool] = field(default_factory=lambda: [False, False])
     heads_skip: bool = False         # платы голов уже прошиты, этапы katapult/Klipper по CAN пропускаются
     heads_way: str = "dfu"           # dfu (на столе) | can (в собранном принтере)
+    alps_way: str = "dfu"            # dfu (katapult и Klipper за один сеанс DFU) | katapult
+    alps_expected: List[str] = field(default_factory=lambda: ["", ""])
+    # serial ALPS из существующего printer.cfg: [mcu alps] -> 0, [mcu alps_t1] -> 1. Только подсказка
+    # и порядок кандидатов; в blocks идёт фактический serial прошитой платы (res.mcu.alps_serial).
     prev_devices: List[Device] = field(default_factory=list)  # devices.tsv прошлого запуска (до перезаписи)
 
     def prev_keys(self, cfg_name: str) -> List[str]:
@@ -392,14 +407,16 @@ def stage_packages(env: Env, opts: Options, runner: Runner) -> None:
     ui.step("Пакеты")
     missing = [p for p in PACKAGES
                if hardware.run_quiet(["dpkg", "-s", p], runner)[0] != 0]
+    # tee=True: вывод apt попадает в буфер этапа меню (окно итога) и в журнал - иначе ошибка apt
+    # остаётся только на экране; в CLI строки те же (прогресс без полосы, т.к. stdout - канал)
     if opts.upgrade:
-        runner.run(["apt-get", "update"], sudo=True)
-        runner.run(["apt-get", "-y", "upgrade"], sudo=True)
+        runner.run(["apt-get", "update"], sudo=True, tee=True)
+        runner.run(["apt-get", "-y", "upgrade"], sudo=True, tee=True)
     elif missing:
-        runner.run(["apt-get", "update"], sudo=True)
+        runner.run(["apt-get", "update"], sudo=True, tee=True)
     if missing:
         ui.info("Устанавливаю: " + " ".join(missing))
-        runner.run(["apt-get", "install", "-y"] + missing, sudo=True)
+        runner.run(["apt-get", "install", "-y"] + missing, sudo=True, tee=True)
     else:
         ui.info("все нужные пакеты уже установлены")
     ui.ok("пакеты готовы")
@@ -430,10 +447,12 @@ def kiauh_cfg_with_repo(text: str, repo: str) -> str:
 
 
 class Software:
-    """Установка и проверка ПО: KIAUH, форк Klipper, Moonraker, Fluidd, расширение gcode_shell_command, katapult."""
+    """Установка и проверка ПО: KIAUH, форк Klipper, Moonraker, Fluidd, расширение gcode_shell_command, katapult,
+    KlipperScreen (сенсорный экран)."""
 
     def __init__(self, env: Env, opts: Options, runner: Runner) -> None:
         self.env, self.opts, self.runner = env, opts, runner
+        self.ks_pending = False        # KlipperScreen ставится в этом запуске (в dry-run - будет ставиться)
 
     def _git(self, *args: str) -> str:
         return hardware.run_quiet(["git", "-C", self.env.klipper_dir] + list(args), self.runner)[1]
@@ -525,6 +544,62 @@ class Software:
             if cp.returncode != 0:
                 ui.die("klippy --import-test не прошёл")
         ui.ok("программное обеспечение готово")
+
+    # --- KlipperScreen (сенсорный экран): тема для него - install.stage_theme
+
+    def ks_installed(self) -> bool:
+        """Репозиторий есть, и KlipperScreen установлен хотя бы одним способом: служба или окружение Python.
+        Окружение - тоже признак, чтобы не переделывать чужую установку «как приложения рабочего стола»
+        (служба у неё не создаётся)."""
+        ks = self.env.ks_dir
+        return (os.path.isdir(os.path.join(ks, "styles"))
+                and (os.path.isfile(KS_SERVICE_FILE)
+                     or os.path.isdir(os.path.join(self.env.home, ".KlipperScreen-env"))))
+
+    def stage_klipperscreen(self) -> bool:
+        """KlipperScreen для сенсорного экрана: репозиторий + штатный скрипт установки без вопросов.
+
+        Скрипт KlipperScreen-install.sh получает ответы в окружении (KS_INSTALL_ENV): X11, отдельная служба,
+        без NetworkManager. KIAUH ставит так же (clone + этот скрипт), но только через своё меню, не CLI.
+        True - установлен или пропущен, False - не получилось (предупреждение напечатано): компонент
+        необязательный, установку не прерываем. ks_pending = True, когда скрипт запускался (или запускался бы
+        в dry-run): тема KlipperScreen ставится, даже если ~/KlipperScreen/styles ещё не существует.
+        """
+        env, run = self.env, self.runner.run
+        if self.opts.skip_klipperscreen:
+            ui.info("KlipperScreen пропущен (--skip-klipperscreen)")
+            return True
+        ui.step("KlipperScreen (сенсорный экран)")
+        if self.ks_installed():
+            ui.info("KlipperScreen уже установлен")
+            return True
+        ks = env.ks_dir
+        script = os.path.join(ks, "scripts", "KlipperScreen-install.sh")
+        if not os.path.isdir(os.path.join(ks, ".git")):
+            if run(["git", "clone", env.klipperscreen_repo_url, ks], check=False).returncode != 0:
+                ui.warn("не удалось клонировать %s: KlipperScreen не установлен" % env.klipperscreen_repo_url)
+                return False
+        if not os.path.isfile(script) and not self.runner.dry_run:
+            ui.warn("нет %s: KlipperScreen не установлен" % script)
+            return False
+        ui.info("Штатный скрипт KlipperScreen: X11 и отдельная служба, без NetworkManager (несколько минут).")
+        self.ks_pending = True
+        if run(["bash", script], check=False, tee=True, env=KS_INSTALL_ENV).returncode != 0:
+            ui.warn("KlipperScreen установить не удалось; позже: bash %s" % script)
+            return False
+        if self.runner.dry_run:
+            return True
+        if not os.path.isfile(KS_SERVICE_FILE):
+            # в скрипте нет set -e: после сбоя sudo посреди установки он может завершиться с кодом 0
+            ui.warn("служба KlipperScreen не создана (%s): повторите bash %s" % (KS_SERVICE_FILE, script))
+            return False
+        ui.ok("KlipperScreen установлен: служба KlipperScreen.service")
+        if ui.local_console():
+            # X-сервер KlipperScreen занимает свободную виртуальную консоль и делает её активной (на стенде
+            # 2026-12-02 - tty2), то есть экран с установщиком. По SSH подсказка не нужна.
+            ui.info("KlipperScreen запущен и занял локальный экран. Если вы работаете с клавиатуры и монитора, "
+                    "вернитесь в консоль установщика (Ctrl+Alt+F1 … F6): установка продолжается.")
+        return True
 
 
 # ------------------------------------------------------------------ этап 4: интерфейс CAN

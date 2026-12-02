@@ -2,6 +2,7 @@
 import contextlib
 import io
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -14,7 +15,7 @@ sys.path.insert(0, os.path.dirname(HERE))
 
 from vostok import hardware, ui  # noqa: E402
 from vostok.boards import Registry  # noqa: E402
-from vostok.system import Runner  # noqa: E402
+from vostok.system import Runner, with_timeout  # noqa: E402
 
 INSTALLER = Path(os.path.dirname(HERE))
 REG = Registry(INSTALLER / "boards")
@@ -73,10 +74,15 @@ class TestProbes(Base):
         self.assertEqual(hardware.dfu_count(r), 2)
         for text, fam in (("@Option Bytes /0x1FFFF800/", "f0"), ("0x1fffc000", "f4"), ("x 0x5200201C", "h7"),
                           ("0x1FFF7800", "g"), ("", "unknown")):
-            r = FakeRunner({("sudo", "-n", "dfu-util", "-l"): (0, text)})
+            r = FakeRunner({tuple(with_timeout(["sudo", "-n", "dfu-util", "-l"], hardware.DFU_PROBE_TIMEOUT)): (0, text)})
             self.assertEqual(hardware.dfu_family(r), fam, text)
-        r = FakeRunner({("dfu-util", "-l"): (0, "0x1FFFC000")})
+        r = FakeRunner({tuple(with_timeout(["dfu-util", "-l"], hardware.DFU_PROBE_TIMEOUT)): (0, "0x1FFFC000")})
         self.assertEqual(hardware.dfu_family(r), "f4")
+
+    def test_dfu_family_timeout_keys(self):
+        # probes идут под timeout: превышение = код 124, семейство неизвестно
+        r = FakeRunner({tuple(with_timeout(["sudo", "-n", "dfu-util", "-l"], hardware.DFU_PROBE_TIMEOUT)): (124, "")})
+        self.assertEqual(hardware.dfu_family(r), "unknown")
 
     def test_queries_run_readonly_and_quiet(self):
         r = FakeRunner()
@@ -90,6 +96,16 @@ class TestProbes(Base):
         self.assertIn("Octopus Pro v1.1 H723", hardware.family_name(REG, "h7"))
         self.assertEqual([hardware.uid_addr(f) for f in ("f0", "f4", "h7", "g", "x")],
                          ["0x1FFFF7AC", "0x1FFF7A10", "0x1FF1E800", "0x1FFF7590", ""])
+
+    def test_family_name_skips_broken_board_file(self):
+        """Битый .board в каталоге не должен ронять ожидание DFU (family_name): плата пропускается."""
+        bdir = self.tmp / "boards"
+        bdir.mkdir()
+        shutil.copy(INSTALLER / "boards" / "h36-v2.board", bdir / "h36-v2.board")
+        (bdir / "broken.board").write_text('LABEL="Битая"\n', encoding="utf-8")
+        name = hardware.family_name(Registry(bdir), "g")
+        self.assertTrue(name.startswith("STM32G0/G4 ("))
+        self.assertIn("Fysetc H36 v2", name)
 
     def test_show_usb_state(self):
         r = FakeRunner({("lsusb", "-d", "0483:df11"): (0, "x\n"), ("lsusb", "-d", "1d50:606f"): (0, "Bus"),

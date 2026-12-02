@@ -23,7 +23,7 @@ import time
 import urllib.request
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import List, Optional, Sequence, Tuple
+from typing import Dict, List, Optional, Sequence, Set, Tuple
 
 from . import INSTALL_DIR, VostokError, cfgfile, ui
 from .hardware import (byid_find, can_iface_exists, dfu_count, dfu_family, serial_from_path,  # noqa: F401  (общие с install)
@@ -41,7 +41,7 @@ CFG_MODULES: List[Tuple[str, str]] = [
     ("chamber_heater.cfg", "Подогрев термокамеры (Smart Chamber Heater)"),
 ]
 
-SRC_LBL_STD = "Стандартный (корень main)"
+SRC_LBL_STD = "Стандартный: стоковый main (заменит вашу электронику)"
 SRC_LBL_USR = "Пользовательский (user_configs)"
 SRC_LBL_GEN = "Сгенерировать свой конфиг"
 SRC_LBL_SKIP = "Пропустить редактирование конфига"
@@ -82,8 +82,9 @@ USAGE = """Использование: configure_vostok.sh [опции]
   -V, --version         показать версию установщика
   -h, --help            эта справка
 
-Переменные окружения: PRINTER_DATA, VOSTOK_CFG_LOCAL (по умолчанию auto: клон vostok_configuration,
-в котором лежит установщик, или ../vostok_configuration; 0 - всегда скачивать конфигурацию, ПУТЬ - свой каталог).
+Переменные окружения: PRINTER_DATA, VOSTOK_CFG_LOCAL (по умолчанию конфигурация скачивается из
+репозитория автора dmitry-sorkin/vostok_configuration, main; auto и 0 - то же самое,
+ПУТЬ - взять конфигурацию из своего каталога).
 """
 
 
@@ -336,6 +337,9 @@ class HardwareDetector:
         cands = self.main_candidates()
         prev = self.prev_main_board()
         ids = list(cands) or self.reg.list("main")
+        if not ids:
+            raise VostokError("в каталоге плат нет ни одной платы .board: %s (проверьте BOARDS_DIR)"
+                              % self.reg.boards_dir)
         default = ids[0]
         if not cands:
             default = self.reg.resolve("h723") or default
@@ -432,9 +436,11 @@ def _echo(text: str) -> None:
 
 
 def _eecho(text: str) -> None:
-    """Вывод в stderr без цвета и без журнала (printf … >&2 в bash)."""
+    """Вывод в stderr без цвета; плюс строка в журнал (если он включён) - так списки конфликтов
+    пинов и проблем конфига остаются в журнале, а не только на экране (в меню экран скрыт окном)."""
     sys.stderr.write(text + "\n")
     sys.stderr.flush()
+    ui.log(text)
 
 
 def print_pinouts(reg: Registry, hw: Hardware) -> None:
@@ -466,6 +472,20 @@ def _first_include(printer_cfg: Path) -> str:
     return ""
 
 
+def _cfg_source_label(url: str) -> str:
+    """Короткое имя источника конфигурации для сообщений: «owner/repo (ветка)» из URL GitHub,
+    иначе весь URL. О том, скачан каталог или задан путём, говорит сама фраза."""
+    m = re.search(r"github\.com/([^/]+)/([^/]+)", url)
+    if m:
+        repo = m.group(2)
+        for suf in (".git", ".tar.gz", "/tar.gz"):
+            if repo.endswith(suf):
+                repo = repo[: -len(suf)]
+        branch = " (main)" if "/refs/heads/main" in url or "/archive/refs/heads/main" in url else ""
+        return "%s/%s%s" % (m.group(1), repo, branch)
+    return url
+
+
 def _fetch_tarball(url: str, dest_root: Path, workdir: Path) -> None:
     """Скачать архив конфигурации и распаковать его в dest_root без верхнего каталога (``--strip-components=1``)."""
     tarball = workdir / "vostok_configuration.tar.gz"
@@ -474,7 +494,8 @@ def _fetch_tarball(url: str, dest_root: Path, workdir: Path) -> None:
             shutil.copyfileobj(resp, out)
     except (OSError, ValueError, http.client.HTTPException) as e:     # URLError, HTTPError, таймаут - подклассы OSError
         ui.log("загрузка %s: %s" % (url, e))
-        raise VostokError("не удалось скачать %s" % url)
+        raise VostokError("не удалось скачать %s: задайте VOSTOK_CFG_LOCAL=<каталог> с конфигурацией "
+                          "для работы без сети" % url)
     dest_root.mkdir(parents=True, exist_ok=True)
     try:
         links = []
@@ -522,6 +543,7 @@ class Configurator:
         self.el_src = ""                     # standard|user|generate|skip
         self.el_name = ""
         self.show_pinouts = True             # выводить блок «Распиновка ваших плат» в конце (install_vostok.sh - в своём итоге)
+        self._head_files: Set[str] = set()   # electronics-файлы «под платы голов» (pick_electronics сканирует при heads=none)
 
     @property
     def printer_cfg(self) -> Path:
@@ -567,9 +589,12 @@ class Configurator:
         return True
 
     def el_matches(self, fname: str) -> bool:
-        """Подходит ли файл под выбранные главную плату и платы голов."""
+        """Подходит ли файл под выбранные главную плату и платы голов. При heads=none файл «под платы
+        голов» (см. _scan_head_files) не подходит: его пины ссылаются на [mcu], которых не будет."""
         chip_pat = self._board_field("ELEC_PATTERN")
         if not (chip_pat and chip_pat in fname):
+            return False
+        if self.hw.heads == "none" and fname in self._head_files:
             return False
         named = self.elec_named_board(fname)
         if named and named != self.hw.main_board:
@@ -755,16 +780,15 @@ class Configurator:
                 self.ref_cfg, self.ref_kind = stock, "stock"
 
     def _gen_naming(self) -> Tuple[str, str]:
-        """(название платы, часть имени файла) для генератора: старые имена (CFG == чип) - из electronics,
-        остальные - название платы и её id с «_»."""
+        """(название платы, часть имени файла) для генератора: у легаси-плат (CFG == чип, Octopus Pro) -
+        имена из electronics, у остальных - название платы и её id с «_» (в том числе у своей платы
+        из PR, у которой CFG равен чипу)."""
         b = self.hw.board
         if b.cfg == b.chip:
             alias = b.alias_list[0] if b.alias_list else ""
             name, fname = board_naming(self.reg, alias)
-            if not name:
-                _eecho("для платы %r нужны --board-name и --board-file" % alias)
-                raise VostokError("не удалось сгенерировать конфиг электроники")
-            return name, fname
+            if name:
+                return name, fname
         return b.label, self.hw.main_board.replace("-", "_")
 
     def gen_custom_electronics(self, root: Path, outdir: Path) -> str:
@@ -876,6 +900,26 @@ class Configurator:
         if added:
             ui.info("Резервная копия: %s.bak-*" % cfg)
 
+    def _scan_head_files(self, root: Path, std: List[str], usr: List[str]) -> Set[str]:
+        """Electronics-файлы, рассчитанные на платы голов: в содержимом есть пины с префиксом T0*/T1*
+        или имя вида *_2xH36/_2xebb42 (так генератор называет файлы для схем с головами)."""
+        out: Set[str] = set()
+        if self.hw.heads != "none":
+            return out
+        head_name = re.compile(r"_2x(?:h36|ebb|sht)", re.IGNORECASE)
+        for src, names in ((root, std), (root / "user_configs", usr)):
+            for f in names:
+                if head_name.search(f):
+                    out.add(f)
+                    continue
+                try:
+                    text = (src / f).read_text(encoding="utf-8", errors="replace")
+                except OSError:
+                    continue
+                if any(m.startswith(("T0", "T1")) for m in cfgfile.referenced_mcus(text)):
+                    out.add(f)
+        return out
+
     def pick_electronics(self, root: Path, allow_skip: bool) -> Tuple[str, str]:
         """Выбор electronics_*.cfg: сначала источник (корень main или user_configs), затем файл.
         Возвращает (источник standard|user|generate|skip, имя файла или "")."""
@@ -885,6 +929,7 @@ class Configurator:
                      if os.path.isfile(f))
         if not (std or usr or (root / "installer" / "templates").is_dir() or (self.env.install_dir / "templates").is_dir()):
             raise VostokError("в архиве нет electronics_*.cfg")
+        self._head_files = self._scan_head_files(root, std, usr)
         wanted = self.opts.electronics
         if wanted:      # явно заданный файл: ищем в обоих каталогах
             if wanted in std:
@@ -904,12 +949,25 @@ class Configurator:
             names = usr
             ui.warn("user_configs: конфиги ведут пользователи. Перед использованием сверьте схему подключения в начале "
                     "файла с вашей проводкой: неверная схема может вывести электронику из строя.")
-        labels = [f if self.el_matches(f) else "%s (другая плата)" % f for f in names]
+        matching = [f for f in names if self.el_matches(f)]
+        if not matching and names and all(f in self._head_files for f in names):
+            ui.warn("все файлы в %s рассчитаны на платы голов (T0CB/T1CB), а платы голов по вашим ответам нет: "
+                    "выберите «%s»" % (src, SRC_LBL_GEN))
+        labels = []
+        for f in names:
+            if self.el_matches(f):
+                labels.append(f)
+            elif f in self._head_files:
+                labels.append("%s (для схемы с платами голов)" % f)
+            else:
+                labels.append("%s (другая плата)" % f)
         default = next((lbl for f, lbl in zip(names, labels) if self.el_matches(f)), "")
         if not default:
             if ui.opts.yes:
-                raise VostokError("в %s нет electronics-файла под %s: выберите файл вручную или используйте "
-                                  "--config-source generate" % (src, self.hw.main_label()))
+                head_note = " без плат голов (файлы рассчитаны на T0CB/T1CB)" \
+                    if names and all(f in self._head_files for f in names) else ""
+                raise VostokError("в %s нет electronics-файла под %s%s: выберите файл вручную или используйте "
+                                  "--config-source generate" % (src, self.hw.main_label(), head_note))
             default = labels[0]
         ans = ui.ask_choice("Файл электроники (распиновка плат):", default, labels)
         for f, lbl in zip(names, labels):
@@ -986,31 +1044,27 @@ class Configurator:
     # --- запись конфигурации
 
     def local_cfg_root(self) -> Optional[Path]:
-        """Каталог с printer.cfg/printer_base.cfg/electronics_*.cfg; None - нужно скачать.
+        """Локальный каталог конфигурации (printer.cfg/printer_base.cfg/electronics_*.cfg) или None.
 
-        auto (по умолчанию): клон vostok_configuration, в котором лежит установщик (прежний лейаут),
-        либо клон vostok_configuration рядом с отдельным репозиторием установщика; нет ни того,
-        ни другого - архив main."""
+        По умолчанию (VOSTOK_CFG_LOCAL не задан, а также auto и 0/no/off) конфигурация скачивается
+        из репозитория автора (cfg_tarball, main dmitry-sorkin/vostok_configuration): автор
+        дорабатывает конфигурации, локальный клон может отставать. Явный путь — использовать
+        свой каталог (форк, PR, работа без сети); в нём должны быть printer.cfg и printer_base.cfg."""
         mode = self.env.cfg_local
-        if mode in ("0", "no", "off"):
+        if not mode or mode in ("0", "no", "off", "auto"):
             return None
-        if mode != "auto":
-            root = Path(mode)
-            return root if (root / "printer.cfg").is_file() and (root / "printer_base.cfg").is_file() else None
-        parent = self.env.install_dir.parent
-        for root in (parent, parent / "vostok_configuration"):
-            if (root / "printer.cfg").is_file() and (root / "printer_base.cfg").is_file():
-                return root
-        return None
+        root = Path(mode)
+        return root if (root / "printer.cfg").is_file() and (root / "printer_base.cfg").is_file() else None
 
     def _config_root(self, local_root: Optional[Path], tmp: Path) -> Path:
         if local_root:
-            ui.info("Конфигурация берётся из локального клона: %s" % local_root)
+            ui.info("Конфигурация из локального каталога (VOSTOK_CFG_LOCAL): %s" % local_root)
             return local_root
         cfg_root = tmp / "src"
         _fetch_tarball(self.env.cfg_tarball, cfg_root, tmp)
         if not ((cfg_root / "printer.cfg").is_file() and (cfg_root / "printer_base.cfg").is_file()):
             raise VostokError("в архиве нет printer.cfg/printer_base.cfg")
+        ui.info("Конфигурация скачана: %s" % _cfg_source_label(self.env.cfg_tarball))
         return cfg_root
 
     def _report_cfg_state(self) -> None:
@@ -1024,7 +1078,9 @@ class Configurator:
                     "установкой (всё из main), прежний файл сохраню в *.bak" % d)
 
     def stage_config(self) -> None:
-        """Этап «Конфигурация принтера»: выбор источника, генерация, запись файлов, модули, проверка пинов."""
+        """Этап «Конфигурация принтера»: выбор источника, генерация, запись файлов, модули, проверка пинов.
+        Перед записью printer.cfg собирается в памяти и проверяется: пины не должны ссылаться на платы,
+        которых нет среди секций [mcu …]."""
         ui.step("Конфигурация принтера")
         blocks = self.blocks()
         local_root = self.local_cfg_root()
@@ -1043,19 +1099,40 @@ class Configurator:
             # Без терминала и без --config-source существующий конфиг не трогаем (только дописываем [mcu])
             if has_cfg and not self.opts.config_source and not ui.opts.yes and not ui.have_tty():
                 self.opts.config_source = "skip"
-            self.el_src, self.el_name = self.pick_electronics(cfg_root, has_cfg)
-            if self.el_src == "skip":
-                self.merge_mcus_into_cfg(self.printer_cfg, blocks, dry)
-                self.stage_modules(cfg_root)
-                return
-            if self.el_src == "generate":
-                self.drivers_wizard()
-                self.el_name = self.gen_custom_electronics(cfg_root, tmp)
-                src_dir = tmp
-            else:
-                src_dir = cfg_root / "user_configs" if self.el_src == "user" else cfg_root
-                self.sync_head_names(src_dir / self.el_name)
-            blocks = self.blocks()
+            attempts = 0
+            problems: List[str] = ["start"]
+            while problems:
+                self.el_src, self.el_name = self.pick_electronics(cfg_root, has_cfg)
+                if self.el_src == "skip":
+                    self._warn_unknown_mcus()
+                    self.merge_mcus_into_cfg(self.printer_cfg, blocks, dry)
+                    self.stage_modules(cfg_root)
+                    return
+                src_dir = cfg_root
+                if self.el_src == "generate":
+                    self.drivers_wizard()
+                    self.el_name = self.gen_custom_electronics(cfg_root, tmp)
+                    src_dir = tmp
+                else:
+                    if self.el_src == "user":
+                        src_dir = cfg_root / "user_configs"
+                    self.sync_head_names(src_dir / self.el_name)
+                blocks = self.blocks()
+                problems = self.validate_config(cfg_root, src_dir, has_cfg, blocks)
+                if not problems:
+                    break
+                if dry:
+                    ui.warn("[dry-run] при реальной записи конфиг был бы отклонён:")
+                    self._print_mcu_ref_problems(problems)
+                    self.stage_modules(cfg_root)
+                    return
+                self._print_mcu_ref_problems(problems)
+                retry = ui.have_tty() and not ui.opts.yes and not self.opts.electronics \
+                    and self.el_src != "generate" and attempts < 4
+                if not retry or not ui.ask_yn("Выбрать другой файл электроники?", "y"):
+                    raise VostokError("конфиг электроники не подходит к вашей схеме: printer.cfg не изменён (см. выше)")
+                self.opts.config_source = ""      # иначе повторный выбор вернёт тот же файл
+                attempts += 1
             if dry:
                 self._dry_run_report(has_cfg, blocks)
                 self.stage_modules(cfg_root)
@@ -1080,6 +1157,25 @@ class Configurator:
         if self.gen:
             self.print_gen_warnings(el)
 
+    def _copy_plan(self, cfg_root: Path, src_dir: Path, has_cfg: bool) -> List[Tuple[Path, Path]]:
+        """Какие файлы будут скопированы в printer_data/config (без postprocessing/ и backup'ов):
+        тот же набор и порядок, что копирует _write_config. Нужен валидатору (overlay для include)."""
+        dst = self.env.printer_cfg_dir
+        plan: List[Tuple[Path, Path]] = []
+        if has_cfg:
+            # существующий конфиг: файлы пользователя не трогаем, докопируем только отсутствующие
+            for f in ("printer_base.cfg", "chamber_heater.cfg"):
+                if (cfg_root / f).is_file() and not (dst / f).exists():
+                    plan.append((cfg_root / f, dst / f))
+        else:
+            for f in ("printer_base.cfg", "chamber_heater.cfg"):
+                if (cfg_root / f).is_file():
+                    plan.append((cfg_root / f, dst / f))
+        plan.append((src_dir / self.el_name, dst / self.el_name))
+        if not has_cfg:
+            plan.append((cfg_root / "printer.cfg", dst / "printer.cfg"))
+        return plan
+
     def _write_config(self, cfg_root: Path, src_dir: Path, has_cfg: bool, blocks: str) -> None:
         """Копирование файлов в printer_data/config с резервными копиями и правка printer.cfg."""
         dst = self.env.printer_cfg_dir
@@ -1091,30 +1187,82 @@ class Configurator:
                 for f in ("printer.cfg", el):
                     cfgfile.backup_file(dst / f, stamp)
                 ui.info("Прежние printer.cfg и %s сохранены как *.bak-%s" % (el, stamp))
-                # существующий конфиг: файлы пользователя не трогаем, докладываем только отсутствующие
-                for f in ("printer_base.cfg", "chamber_heater.cfg"):
-                    if (cfg_root / f).is_file() and not (dst / f).exists():
-                        shutil.copy(str(cfg_root / f), str(dst))
-                if (cfg_root / "postprocessing").is_dir() and not (dst / "postprocessing").is_dir():
-                    _copy_tree(cfg_root / "postprocessing", dst)
-                shutil.copy(str(src_dir / el), str(dst))
             else:
                 for f in ("printer.cfg", "printer_base.cfg", "chamber_heater.cfg", el):
                     cfgfile.backup_file(dst / f, stamp)
                 if self.cfg_state != "none":
                     ui.warn("прежние файлы сохранены как *.bak-%s" % stamp)
-                shutil.copy(str(cfg_root / "printer_base.cfg"), str(dst))
-                if (cfg_root / "chamber_heater.cfg").is_file():
-                    shutil.copy(str(cfg_root / "chamber_heater.cfg"), str(dst))
-                shutil.copy(str(src_dir / el), str(dst))
-                if (cfg_root / "postprocessing").is_dir():
-                    _copy_tree(cfg_root / "postprocessing", dst)
-                shutil.copy(str(cfg_root / "printer.cfg"), str(dst))
+            for src, target in self._copy_plan(cfg_root, src_dir, has_cfg):
+                shutil.copy(str(src), str(target))
+            if (cfg_root / "postprocessing").is_dir() and (not has_cfg or not (dst / "postprocessing").is_dir()):
+                _copy_tree(cfg_root / "postprocessing", dst)
         except OSError as e:
             raise VostokError("не удалось записать конфигурацию в %s: %s" % (dst, e))
         # В готовый printer.cfg: заменить набор [mcu ...] и строку [include electronics_...]. SAVE_CONFIG и остальное
         # не меняется. Существующий printer.cfg пользователя берётся из каталога конфига, при чистой установке - из main.
         cfgfile.rewrite_printer_cfg(dst / "printer.cfg", el, blocks)
+
+    def validate_config(self, cfg_root: Path, src_dir: Path, has_cfg: bool, blocks: str) -> List[str]:
+        """Собрать итоговый printer.cfg в памяти и проверить: пины не должны ссылаться на платы,
+        которых нет среди секций [mcu …]. Пустой список - записывать можно."""
+        dst = self.env.printer_cfg_dir
+        overlay: Dict[str, str] = {}
+        for src, target in self._copy_plan(cfg_root, src_dir, has_cfg):
+            try:
+                overlay[os.path.realpath(str(target))] = Path(src).read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                continue
+        src_path = dst / "printer.cfg" if has_cfg else cfg_root / "printer.cfg"
+        try:
+            src_text = Path(src_path).read_text(encoding="utf-8", errors="replace")
+        except OSError as e:
+            raise VostokError("не удалось прочитать %s: %s" % (src_path, e))
+        final = cfgfile.rewrite_printer_text(src_text, self.el_name, blocks)
+        refs = cfgfile.unknown_mcu_refs(cfgfile.include_chain(final, dst / "printer.cfg", overlay))
+        if not refs:
+            return []
+        mcu_names = sorted(s.name for s in cfgfile.sections(final) if s.name == "mcu" or s.name.startswith("mcu "))
+        lines = ["Конфиг не записан: пины ссылаются на платы, которых нет в итоговом printer.cfg."]
+        for ref in refs:
+            src = Path(ref.source)
+            try:
+                shown = os.path.relpath(str(src), str(dst))
+                if shown.startswith(".."):
+                    shown = src.name
+            except ValueError:
+                shown = src.name
+            lines.append("  %s: секции [mcu %s] нет, а пины есть: %s (всего %d)"
+                         % (shown, ref.mcu, "; ".join(ref.uses[:4]), len(ref.uses)))
+        mcu_line = ", ".join("[%s]" % n for n in mcu_names)
+        lines.append("  Секции в printer.cfg: %s." % mcu_line if mcu_line else "  Секций [mcu] в printer.cfg нет.")
+        missing = {r.mcu for r in refs}
+        if any(re.match(r"T[01]", m) for m in missing):
+            if self.hw.heads == "none":
+                lines.append("  Файл рассчитан на платы голов по CAN, а платы голов по вашим ответам нет: "
+                             "выберите другой файл или сгенерируйте свой (--config-source generate).")
+            else:
+                lines.append("  Имена плат голов в файле (%s) не совпадают с ожидаемыми (%s)."
+                             % (", ".join(sorted(missing)), ", ".join(self.hw.head_mcu)))
+        elif "alps" in missing:
+            lines.append("  В файле пины датчиков ALPS, а число ALPS по вашим ответам: %d (--alps)." % self.hw.alps_count)
+        return lines
+
+    def _print_mcu_ref_problems(self, problems: List[str]) -> None:
+        for ln in problems:
+            _eecho(ln)
+
+    def _warn_unknown_mcus(self) -> None:
+        """Режим skip:printer.cfg не меняется, но если в нём уже есть висячие ссылки на платы - сказать."""
+        if not self.printer_cfg.is_file():
+            return
+        try:
+            refs = cfgfile.unknown_mcu_refs([(str(self.printer_cfg), cfgfile.read_with_includes(self.printer_cfg))])
+        except (VostokError, OSError):
+            return
+        if refs:
+            ui.warn("в существующем printer.cfg пины ссылаются на отсутствующие [mcu]: %s - Klipper с таким "
+                    "конфигом не запустится; исправьте вручную или выберите другой источник конфига"
+                    % ", ".join("[mcu %s]" % r.mcu for r in refs))
 
     def _finish_config(self) -> None:
         """Итог после записи: сообщение, предупреждения генератора, пересечения пинов."""
@@ -1123,9 +1271,6 @@ class Configurator:
         ui.ok("конфигурация записана в %s (electronics: %s, источник: %s)" % (self.env.printer_cfg_dir, el, source))
         if self.gen:
             self.print_gen_warnings(el)
-        elif self.hw.heads == "none":
-            ui.warn("в %s могут быть включены платы голов по CAN. Без них адаптируйте этот файл под вашу проводку "
-                    "(гайд, раздел «Конфигурация», п. 3)" % el)
         self.report_pin_conflicts(self.printer_cfg)
         if self.show_pinouts:
             print_pinouts(self.reg, self.hw)

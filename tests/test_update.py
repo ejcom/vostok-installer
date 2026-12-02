@@ -342,7 +342,7 @@ class DiscoverTest(BaseTest):
 class FlowTest(BaseTest):
     """Порядок действий run(): обновление, остановка, сборка, прошивка 1->2->3 (мост последним), запуск."""
 
-    def make_updater(self, mcus, pending=1, **opts):
+    def make_updater(self, mcus, pending=1, local=0, **opts):
         u = self.updater(**opts)
         events = []
         u.preflight = lambda: None
@@ -350,6 +350,7 @@ class FlowTest(BaseTest):
         u.print_mcus = lambda: None
         u.host_version = lambda: "v1-0-gnew"
         u.pending_commits = lambda: pending
+        u.local_commits = lambda: local
         u.update_host = lambda: events.append("kiauh")
         u.update_host_git = lambda: events.append("git")
         u.services = lambda a: events.append("services " + a)
@@ -446,6 +447,107 @@ class FlowTest(BaseTest):
         u.verify_versions = lambda: False
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
             self.assertEqual(u.run(), 1)
+
+
+class FakeRun:
+    """Runner-заглушка: запоминает команды, код возврата настраивается."""
+
+    def __init__(self, fail_when=None):
+        self.cmds = []
+        self.fail_when = fail_when or (lambda cmd: False)
+
+    def run(self, cmd, **kw):
+        self.cmds.append(cmd)
+        return type("CP", (), {"returncode": 1 if self.fail_when(cmd) else 0})()
+
+
+class UpstreamTest(FlowTest):
+    """Ветка разошлась с upstream (@{u}..HEAD): вопрос «принять апстрим ветки», merge-пути исключены."""
+
+    def test_local_commits(self):
+        u = self.updater()
+        u._git = lambda *a: (0, "7\n")
+        self.assertEqual(u.local_commits(), 7)
+        u._git = lambda *a: (128, "")
+        self.assertEqual(u.local_commits(), 0)        # нет upstream и т.п. - не решаем за пользователя
+        u._git = lambda *a: (0, "мусор")
+        self.assertEqual(u.local_commits(), 0)
+
+    def test_diverged_yes_accepts_upstream(self):
+        ui.set_options(False, False, None)
+        u, ev = self.make_updater([self.mcu("main", 3)], local=4, git_update=True)
+        rr = FakeRun()
+        u.runner = rr
+        u._git = lambda *a: (0, "aaabbb\n") if a[0] == "rev-parse" else (0, "")
+        with mock.patch.object(ui, "have_tty", return_value=True), \
+                mock.patch.object(ui, "ask_yn", return_value=True) as ask, \
+                mock.patch.object(ui, "confirm", return_value=True), \
+                contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(u.run(), 0)
+        self.assertIn("Принять апстрим ветки", ask.call_args[0][0])
+        self.assertTrue(any("reset" in " ".join(c) for c in rr.cmds))
+        self.assertTrue(any("pip" in " ".join(c) for c in rr.cmds))
+        self.assertNotIn("git", ev)                   # update_host_git не вызывался
+        self.assertNotIn("kiauh", ev)
+        self.assertEqual(ev.count("services stop"), 1)
+        self.assertIn("flash main", ev)
+        self.assertIn("services start", ev)
+
+    def test_diverged_no_skips_host_but_flashes(self):
+        ui.set_options(False, False, None)
+        out, err = io.StringIO(), io.StringIO()
+        u, ev = self.make_updater([self.mcu("main", 3)], local=4, git_update=True)
+        with mock.patch.object(ui, "have_tty", return_value=True), \
+                mock.patch.object(ui, "ask_yn", return_value=False), \
+                mock.patch.object(ui, "confirm", return_value=True), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            self.assertEqual(u.run(), 0)
+        self.assertIn("хост не обновлён", err.getvalue())
+        self.assertNotIn("git", ev)
+        self.assertEqual(ev, ["build chip_main", "services stop", "flash main", "services start"])
+
+    def test_diverged_with_yes_flag_skips_host(self):
+        # -y и нет терминала: за пользователя не решаем - обновление хоста пропущено
+        ui.set_options(True, False, None)
+        u, ev = self.make_updater([self.mcu("main", 3)], local=4)
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            self.assertEqual(u.run(), 0)
+        self.assertIn("обновление хоста пропущено", err.getvalue())
+        self.assertNotIn("kiauh", ev)
+        self.assertIn("flash main", ev)
+
+    def test_kiauh_failure_hints(self):
+        ui.set_options(True, False, None)
+        u = self.updater()
+        u.runner = FakeRun(fail_when=lambda cmd: "kiauh.sh" in " ".join(cmd))
+        u._git = lambda *a: (0, "aaa\n")
+        with contextlib.redirect_stdout(io.StringIO()):
+            with self.assertRaises(VostokError) as cm:
+                u.update_host()
+        self.assertIn("частые причины", str(cm.exception))
+        self.assertIn("git rebase @{u}", str(cm.exception))
+        self.assertIn("user.name", str(cm.exception))
+
+    def test_kiauh_merge_warns_not_dies(self):
+        ui.set_options(True, False, None)
+        u = self.updater()
+        u.runner = FakeRun()
+        n = {"head_reads": 0}
+
+        def fake_git(*a):
+            if a[:2] == ("rev-parse", "HEAD"):
+                n["head_reads"] += 1
+                return (0, "aaa\n" if n["head_reads"] == 1 else "ccc\n")
+            return (0, "bbb\n")                   # @{u}
+
+        u._git = fake_git
+        u.host_version = lambda: "v1-0-gnew"
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            u.update_host()
+        self.assertIn("merge-коммит", err.getvalue())
+        self.assertIn("обновлено: aaa -> ccc", out.getvalue())
 
 
 class FlashTest(BaseTest):
@@ -811,6 +913,35 @@ class WrapperTest(unittest.TestCase):
             r = self.run_wrapper(link, "--bogus")
             self.assertEqual(r.returncode, 1)
             self.assertIn("ОШИБКА: неизвестная опция: --bogus", r.stderr)
+
+
+class KlipperStoppedHintTest(BaseTest):
+    """После Ctrl-C с остановленным Klipper подсказка о запуске печатается (как в install)."""
+
+    def test_interrupt_hint(self):
+        up = self.updater()
+        up.klipper_stopped = True
+
+        def boom():
+            raise KeyboardInterrupt()
+        with mock.patch.object(up, "_run", boom):
+            with self.assertRaises(KeyboardInterrupt):
+                err = io.StringIO()
+                with contextlib.redirect_stderr(err):
+                    up.run()
+        self.assertIn("Klipper остановлен", err.getvalue())
+
+    def test_no_hint_when_klipper_running(self):
+        up = self.updater()
+
+        def boom():
+            raise KeyboardInterrupt()
+        with mock.patch.object(up, "_run", boom):
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                with self.assertRaises(KeyboardInterrupt):
+                    up.run()
+        self.assertNotIn("Klipper остановлен", err.getvalue())
 
 
 if __name__ == "__main__":

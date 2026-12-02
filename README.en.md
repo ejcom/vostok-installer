@@ -16,9 +16,10 @@ cd vostok-installer
 
 ./install_vostok.sh --dry-run   # show all steps without changing anything (optional)
 ./install_vostok.sh             # installation: answer the questions and follow the prompts
+./vostok_menu.sh                # the same as a full-screen menu (whiptail, ru/en): [docs/menu.en.md](docs/menu.en.md)
 ```
 
-The installer detects the boards, installs the software, flashes the boards, builds the printer config, and installs the update button and the Fluidd theme. Afterwards check `electronics_*.cfg` against your wiring and check the toolhead thermistors ([details](docs/install.en.md)). Keep the `vostok-installer` directory in place: the update button runs the scripts from it. The printer configuration (`printer.cfg`, `printer_base.cfg`, `electronics_*.cfg`) is taken from a clone of [vostok_configuration](https://github.com/dmitry-sorkin/vostok_configuration) — from the directory above the installer (the former `vostok_configuration/installer` layout) or from the neighboring `../vostok_configuration`; without a clone the `main` archive is downloaded ([details](docs/install.en.md)).
+The installer detects the boards, installs the software and KlipperScreen for the touchscreen, flashes the boards, builds the printer config, and installs the update button and the Fluidd and KlipperScreen themes (no screen — `--skip-klipperscreen`). Afterwards check `electronics_*.cfg` against your wiring and check the toolhead thermistors ([details](docs/install.en.md)). Keep the `vostok-installer` directory in place: the update button runs the scripts from it. The printer configuration (`printer.cfg`, `printer_base.cfg`, `electronics_*.cfg`) is downloaded from the author's repository [vostok_configuration](https://github.com/dmitry-sorkin/vostok_configuration) (branch `main`); your own directory — `VOSTOK_CFG_LOCAL=/path` ([details](docs/install.en.md)).
 
 Mainboards: Octopus Pro (H723 — verified; F446, F429), Manta M8P (v2.0 — verified), Fysetc Spider, FLY-C8, Octopus (non-Pro) and Max EZ, Kraken, LDO Leviathan, FLY Super8 / Super8 Pro, MKS Monster8 V2; select with `--main <id>`, list with `./install_vostok.sh --list-boards`. ⚠️ The other boards are **not yet verified on hardware**; the list of what is unverified: [docs/hardware.en.md](docs/hardware.en.md#mainboards).
 
@@ -30,6 +31,7 @@ Mainboards: Octopus Pro (H723 — verified; F446, F429), Manta M8P (v2.0 — ver
 | [Board pinouts](pinouts/README.en.md) | pinout images per board, sources, how to add one |
 | [Requirements and checks](docs/requirements.en.md) | what the script checks before installing |
 | [Installation](docs/install.en.md) | launch, installer stages, `install_vostok.sh` options |
+| [Full-screen menu](docs/menu.en.md) | `vostok_menu.sh`: install, flashing, themes and diagnostics as a menu (ru/en) |
 | [Config setup](docs/configure.en.md) | `configure_vostok.sh` separately from the installation; full description: [CONFIGURATOR.en.md](CONFIGURATOR.en.md) |
 | [Fluidd and KlipperScreen theme](docs/theme.en.md) | Fluidd and the touchscreen in the K3D VOSTOK style |
 | [Update button](docs/update-button.en.md) | updating Klipper and board firmware from Fluidd |
@@ -38,6 +40,11 @@ Mainboards: Octopus Pro (H723 — verified; F446, F429), Manta M8P (v2.0 — ver
 | [What has been tested](docs/tested.en.md) | what was tested on hardware and what was not |
 | [Removal](docs/uninstall.en.md) | how to remove the button and the theme |
 | [Changelog](CHANGELOG.en.md) | what is new in each version |
+
+## Authors
+
+- **Installer** — Dmitry Kostenko ([ejcom/vostok-installer](https://github.com/ejcom/vostok-installer)).
+- **The VOSTOK printer** is a project by Dmitry Sorkin: website [k3d.tech/vostok](https://k3d.tech/vostok/); the installation follows his [Electronics firmware](https://k3d.tech/vostok/manual/electronics/firmware/) guide, and the printer configuration comes from his repository [vostok_configuration](https://github.com/dmitry-sorkin/vostok_configuration).
 
 ## License
 

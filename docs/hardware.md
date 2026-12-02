@@ -16,7 +16,7 @@
   - **«на столе»** (по умолчанию): katapult и Klipper сразу по DFU через USB, без 24 В и CAN; `canbus_uuid` вычисляется по UID чипа и после сборки проверяется командой `install_vostok.sh --check-can`;
   - **в собранном принтере**: katapult по DFU, Klipper по CAN (нужны 24 В и CAN-кабели).
 - **Без плат голов по CAN** (с пассивной платой головы Fly miniAB, подключённой напрямую к Octopus) Octopus работает по обычному USB.
-- ALPS (STM32F072) прошиваются по USB: katapult через DFU, затем Klipper.
+- ALPS (STM32F072) прошиваются по USB: katapult и Klipper за один сеанс DFU (по умолчанию с 1.11); `--alps-flash katapult` — как раньше: katapult через DFU, затем Klipper через katapult.
 
 ## Главные платы
 
@@ -45,7 +45,7 @@
 
 Katapult у всех плат пишется по DFU с 0x08000000. USB у всех плат — PA11/PA12.
 
-> ⚠️ **Проверены на железе:** Octopus Pro v1.1 H723, Manta M8P v2.0 (CB1 и CB2), платы голов Fysetc H36 v1.3 / v2 и BTT EBB36/EBB42, ALPS; мост USB→CAN, прошивка голов «на столе» и по CAN, `--check-can`. **Остальные платы** (Octopus Pro F446 и F429, Manta M8P v1.0 / v1.1, Spider v3.0 H723 / F446, Spider v2.x, FLY-C8, а с версии 1.7 ещё Octopus F446 / F429 (не Pro), Octopus Max EZ, Kraken, LDO Leviathan v1.2, FLY Super8 / Super8 Pro, MKS Monster8 V2 и головы EBB36/42 v1.0, EBB Gen2, SHT36 v2) настроены по документации производителей и на железе не проверялись: сверьте плату, кварц и вход в DFU, первую прошивку делайте без нагревателей и моторов, о проблемах сообщайте разработчику. Подробности: [tested.md](tested.md).
+> ⚠️ **Проверены на железе:** Octopus Pro v1.1 H723, Manta M8P v2.0 (CB1 и CB2), платы голов Fysetc H36 v1.3 / v2 и BTT EBB36/EBB42, ALPS; мост USB→CAN, прошивка голов «на столе» и по CAN, `--check-can`. Прошивка ALPS за один сеанс DFU (1.11) проверена на железе (2026-12-02). **Остальные платы** (Octopus Pro F446 и F429, Manta M8P v1.0 / v1.1, Spider v3.0 H723 / F446, Spider v2.x, FLY-C8, а с версии 1.7 ещё Octopus F446 / F429 (не Pro), Octopus Max EZ, Kraken, LDO Leviathan v1.2, FLY Super8 / Super8 Pro, MKS Monster8 V2 и головы EBB36/42 v1.0, EBB Gen2, SHT36 v2) настроены по документации производителей и на железе не проверялись: сверьте плату, кварц и вход в DFU, первую прошивку делайте без нагревателей и моторов, о проблемах сообщайте разработчику. Подробности: [tested.md](tested.md).
 - **M8P v1.0 и Spider v2.x без USB-CAN моста**: платы голов по CAN с ними не поддерживаются, установщик отказывает (нужен `--heads none`).
 - **Octopus Pro F429** — только версия v1.0; у v1.1 другая распиновка и чип (H723), для неё используйте `octopus-pro-h723`.
 - **FLY-C8**: DIP-переключатели 1 и 2 направляют внутренний USB к ARM-части платы, 3 и 4 — на разъём Type-C; прошивка идёт через DFU по USB.
@@ -59,7 +59,7 @@ Katapult у всех плат пишется по DFU с 0x08000000. USB у вс
 - **Отказано в реестре:** MKS SKIPR (встроенный хост RK3328, MCU связан с ним по UART, USB-прошивка не штатна, мост не подтверждён, драйверов не больше 6) и Fysetc Spider King407 (данных мало, второго источника нет).
 - **Пины и конфигуратор.** Стокового `electronics_*.cfg` для новых плат нет: конфигуратор генерирует шаблон без пинов (`--config-source generate`) или берёт ваш файл из `user_configs/` (`--config-source user`); пресеты пинов есть у Octopus Pro (H723 — по гайду; F446/F429 — `octopus_pro_v1.0`), Manta M8P v1.0 / v1.1 / v2.0 и (с 1.8) Spider v2.x, Kraken, Octopus Max EZ, MKS Monster8 V2, FLY-C8, FLY Super8 и Spider v3.0 F446 (`templates/boards/main/`, не проверены на железе); у Spider v3.0 H723, LDO Leviathan и Super8 Pro пресета нет (см. [CONFIGURATOR.md](../CONFIGURATOR.md)).
 
-Как добавить свою плату: [build-configs.md](build-configs.md#как-добавить-плату).
+Как добавить свою плату: [build-configs.md](build-configs.md#как-добавить-свою-плату).
 
 ## Платы голов
 

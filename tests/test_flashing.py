@@ -18,6 +18,7 @@ from vostok.flashing import (DfuAll, DfuKlipperOnly, FlashJob, Flasher, Katapult
                              flash_menu, flash_with_retry)
 from vostok.host import Options, Results  # noqa: E402
 from vostok.state import Device  # noqa: E402
+from vostok.system import KILL_AFTER, TIMEOUT_RC, with_timeout  # noqa: E402
 
 LSUSB = ("lsusb", "-d", "0483:df11")
 H723 = "usb-Klipper_stm32h723xx_AAA111-if00"
@@ -55,7 +56,8 @@ class Base(Sandbox):
 
     def dfu_present(self, family_text="0x5200"):
         self.runner.rules.insert(0, (lambda a: tuple(a[:3]) == LSUSB, 0, "Bus 001 Device 002: ID 0483:df11\n"))
-        self.runner.on(("sudo", "-n", "dfu-util", "-l"), 0, "Found DFU: [0483:df11] %s" % family_text)
+        self.runner.on(tuple(with_timeout(["sudo", "-n", "dfu-util", "-l"], hardware.DFU_PROBE_TIMEOUT)), 0,
+                       "Found DFU: [0483:df11] %s" % family_text)
 
 
 class TestWaitDfu(Base):
@@ -84,6 +86,7 @@ class TestWaitDfu(Base):
 
     def test_two_devices_declined(self):
         self.runner.on(LSUSB, 0, "a\nb\n")
+        self.runner.on(tuple(with_timeout(["sudo", "-n", "dfu-util", "-l"], hardware.DFU_PROBE_TIMEOUT)), 0, "0x5200")
         with mock.patch.object(ui, "ask_yn", return_value=False):
             with self.assertRaises(FlashError):
                 self.fl.wait_dfu("h7", "Плата")
@@ -134,11 +137,23 @@ class TestKatapult(Base):
         self.assertIn("katapult не записан по DFU", self.err.getvalue())
 
     def test_make_mode(self):
+        # как make flash (sudo dfu-util -R -a 0 -s <CONFIG_FLASH_START>:leave), но напрямую, под timeout
+        work = firmware.katapult_work_dir(self.env.cfg.build_dir, "stm32f072xb.config")
+        work.mkdir(parents=True)
+        (work / ".config").write_text('CONFIG_FLASH_START=0x8000000\n', encoding="utf-8")
         self.fl.dfu_flash_katapult("make", INSTALLER / "configs" / "katapult" / "stm32f072xb.config")
         argv, sudo = self.dfu_calls[0]
-        self.assertEqual(argv[0:2], ["make", "-C"])
-        self.assertIn("FLASH_DEVICE=0483:df11", argv)
-        self.assertFalse(sudo)
+        self.assertEqual(argv, ["dfu-util", "-d", "0483:df11", "-R", "-a", "0", "-s", "0x8000000:leave",
+                                "-D", str(self.kbin)])
+        self.assertTrue(sudo)
+
+    def test_make_mode_without_flash_start_is_flash_error(self):
+        work = firmware.katapult_work_dir(self.env.cfg.build_dir, "x.config")
+        work.mkdir(parents=True)
+        (work / ".config").write_text("", encoding="utf-8")
+        with self.assertRaises(FlashError):
+            self.fl.dfu_flash_katapult("make", "x.config")
+        self.assertIn("нет CONFIG_FLASH_START", self.err.getvalue())
 
     def test_dry_run_only_prints(self):
         self.runner.dry_run = True
@@ -218,21 +233,23 @@ class TestKlipperFlash(Base):
         p = mock.patch.object(self.fl, "build_fw_safe", return_value=str(self.bin))
         p.start()
         self.addCleanup(p.stop)
+        self.ft_pref = tuple(with_timeout(["python3"], firmware.FLASHTOOL_TIMEOUT))   # timeout -k … python3 …
 
     def dev(self, name="usb-katapult_stm32h723xx_ABC123-if00"):
         return str(self.byid / name)
 
     def test_via_katapult_usb_ok(self):
-        self.runner.on(("python3", "%s/scripts/flashtool.py" % self.env.katapult_dir), 0, "Flash Success\n")
+        self.runner.on(self.ft_pref + ("%s/scripts/flashtool.py" % self.env.katapult_dir,), 0, "Flash Success\n")
         self.touch_byid("usb-Klipper_stm32h723xx_ABC123-if00")
         out = self.fl.flash_klipper_via_katapult(self.target(), self.dev())
         self.assertEqual(out, Outcome(serial="ABC123"))
         self.assertEqual(self.fl.flashed.get("ABC123"), "v0.12.0-1-gabc")      # журнал версий пополнен
         self.assertIn("Плата прошит (serial ABC123)", self.out.getvalue())
-        self.assertTrue(self.runner.kwargs[-1]["tee"] if "tee" in self.runner.kwargs[-1] else True)
+        to_calls = [k for k in self.runner.kwargs if "timeout" in k]
+        self.assertEqual(to_calls[-1]["timeout"], firmware.FLASHTOOL_TIMEOUT + KILL_AFTER + 10)
 
     def test_via_katapult_flashtool_failure_shows_reason_and_help(self):
-        self.runner.on(("python3",), 1, "Traceback\nFlashError: block 3 failed\n")
+        self.runner.on(self.ft_pref, 1, "Traceback\nFlashError: block 3 failed\n")
         with self.assertRaises(FlashError):
             self.fl.flash_klipper_via_katapult(self.target(), self.dev())
         err = self.err.getvalue()
@@ -240,15 +257,23 @@ class TestKlipperFlash(Base):
         self.assertIn("Прошивка Klipper на Плата не удалась. katapult остаётся в плате.", err)
         self.assertIn("flashtool.py -d %s -f %s" % (self.dev(), self.bin), err)
 
+    def test_via_katapult_flashtool_timeout(self):
+        self.runner.on(self.ft_pref, TIMEOUT_RC, "Download\t[==        ] 40%\r")
+        with self.assertRaises(FlashError):
+            self.fl.flash_klipper_via_katapult(self.target(), self.dev())
+        err = self.err.getvalue()
+        self.assertIn("причина: превышено время ожидания (%d с); проверьте плату и кабель" % firmware.FLASHTOOL_TIMEOUT, err)
+        self.assertIn("flashtool.py -d %s -f %s" % (self.dev(), self.bin), err)
+
     def test_via_katapult_device_does_not_return(self):
-        self.runner.on(("python3",), 0, "")
+        self.runner.on(self.ft_pref, 0, "")
         with mock.patch.object(hardware, "wait_for_device", return_value=False):
             with self.assertRaises(FlashError):
                 self.fl.flash_klipper_via_katapult(self.target(), self.dev())
         self.assertIn("после прошивки Плата не появился usb-Klipper_stm32h723xx_ABC123-if00", self.err.getvalue())
 
     def test_via_katapult_bridge(self):
-        self.runner.on(("python3",), 0, "")
+        self.runner.on(self.ft_pref, 0, "")
         with mock.patch.object(hardware, "bring_up_can", return_value=True):
             out = self.fl.flash_klipper_via_katapult(self.target(bridge=1), self.dev())
         self.assertEqual(out.serial, "ABC123")
@@ -685,6 +710,69 @@ class TestMainDfuTexts(Base):
             self.assertIn("ДВАЖДЫ быстро нажмите RESET на " + b.label, flashing.main_dfu_after_text(hw))
             self.assertEqual(flashing.main_dfu_short(hw), "джампер или перемычка BOOT, затем RESET"
                              if b.field("DFU_HOW") == "jumper" else "кнопки BOOT и RESET")
+
+
+class TestDfuRun(Base):
+    """firmware.dfu_run: обёртка timeout -k, успех по «Download done», истечение времени."""
+
+    def test_wrap_sudo_and_success(self):
+        self.runner.on(("sudo",) + tuple(with_timeout(["dfu-util"], firmware.DFU_TIMEOUT)), 0, "Download done.\n")
+        self.assertTrue(firmware.dfu_run(self.runner, ["dfu-util", "-a", "0"], sudo=True))
+        argv = self.runner.calls[-1]
+        self.assertEqual(argv[:5], ("sudo", "timeout", "-k", str(KILL_AFTER), str(firmware.DFU_TIMEOUT)))
+        self.assertEqual(self.runner.kwargs[-1]["timeout"], firmware.DFU_TIMEOUT + KILL_AFTER + 10)
+
+    def test_success_by_file_downloaded_and_no_done(self):
+        self.runner.on(tuple(with_timeout(["dfu-util"], firmware.DFU_TIMEOUT)), 0, "File downloaded successfully\n")
+        self.assertTrue(firmware.dfu_run(self.runner, ["dfu-util"]))
+        self.runner.rules.insert(0, (lambda a: True, 0, "dfu-util: can't detach\n"))
+        self.assertFalse(firmware.dfu_run(self.runner, ["dfu-util"]))
+
+    def test_timeout_reported(self):
+        self.runner.on(tuple(with_timeout(["dfu-util"], firmware.DFU_TIMEOUT)), TIMEOUT_RC, "")
+        self.assertFalse(firmware.dfu_run(self.runner, ["dfu-util", "-l"]))
+        self.assertIn("не завершился за %d с и остановлен" % firmware.DFU_TIMEOUT, self.err.getvalue())
+        self.assertIn("Переткните кабель", self.err.getvalue())
+
+    def test_custom_timeout(self):
+        self.runner.on(tuple(with_timeout(["dfu-util"], 7)), 0, "Download done.")
+        with mock.patch.object(firmware, "DFU_TIMEOUT", 7):
+            self.assertTrue(firmware.dfu_run(self.runner, ["dfu-util"]))
+
+
+class TestFlashtoolFn(Base):
+    """firmware.flashtool (путь update/кнопки): обёртка и таймаут."""
+
+    def test_ok_and_timeout(self):
+        args = ["-d", "/x", "-f", "/b"]
+        script = str(Path(self.env.katapult_dir) / "scripts" / "flashtool.py")
+        self.runner.on(tuple(with_timeout(["python3", script], firmware.FLASHTOOL_TIMEOUT)), 0, "ok")
+        self.assertTrue(firmware.flashtool(self.env.katapult_dir, args, self.runner))
+        self.runner.rules.insert(0, (lambda a: True, TIMEOUT_RC, ""))
+        self.assertFalse(firmware.flashtool(self.env.katapult_dir, args, self.runner))
+        self.assertIn("flashtool не завершился за %d с" % firmware.FLASHTOOL_TIMEOUT, self.err.getvalue())
+
+
+class TestAlpsJob(Base):
+    """make_alps_job: фазы dfuall/full, цель и подсказка DFU."""
+
+    def test_phases_target_and_hint(self):
+        fl = Flasher(self.env, self.opts, self.make_hw(alps=2), self.res, REG, self.runner)
+        fl.res.alps_expected = ["AAA", "BBB"]
+        for start, strategy in (("dfuall", DfuAll), ("full", KatapultThenKlipper)):
+            job = flashing.make_alps_job(fl, 1, start)
+            self.assertEqual(job.start_phase, start)
+            self.assertIsInstance(job.select(start), strategy)
+            self.assertEqual(job.label, "ALPS правый (T1), в printer.cfg BBB")
+            t = job.target
+            self.assertEqual((t.chip, t.family, t.bridge, t.kat_mode, t.dfu_how),
+                             ("stm32f072xb", "f0", 0, "make", flashing.ALPS_DFU_HINT))
+            self.assertEqual(t.klipper_cfg, self.env.configs_dir / "stm32f072xb.config")
+            self.assertEqual(t.katapult_cfg, fl.reg.katapult_dir / "stm32f072xb.config")
+            self.assertEqual(t.enter_hint, "переведите этот ALPS в режим DFU (BOOT + RESET, затем отпустить BOOT)")
+        fl.res.alps_expected = ["", ""]
+        self.assertEqual(flashing.make_alps_job(fl, 1, "full").label, "ALPS правый (T1)")
+        self.assertEqual(flashing.WAY_DFU, "katapult и Klipper сразу по DFU (рекомендуется)")
 
 
 if __name__ == "__main__":

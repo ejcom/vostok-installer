@@ -23,10 +23,17 @@ from .boards import Registry
 from .configurator import Hardware
 from .host import Env, Options, Results
 from .state import Device, DevicesFile, FlashedLog
-from .system import Runner
+from .system import KILL_AFTER, Runner, TIMEOUT_RC, with_timeout
 
 DEFAULT_DFU_HOW = "джампер BOOT0 или кнопка BOOT, затем RESET"
 SKIP_ANSWERS = "sSыЫ"      # ответ на запрос DFU: пропустить (плата уже в katapult)
+
+# способ прошивки ALPS (тексты есть в prompt_tr.EXACT - переводы бесплатны)
+WAY_DFU = "katapult и Klipper сразу по DFU (рекомендуется)"
+WAY_KAT = "katapult по DFU, затем Klipper через katapult"
+ALPS_DFU_VERIFIED = True  # «за один сеанс DFU» для ALPS проверен на железе (2026-12-02, обе платы;
+                          # зависание T1 на первой попытке погашено таймаутом, успех с третьей)
+ALPS_DFU_HINT = "BOOT + RESET, затем отпустите BOOT"   # короткая подсказка для «переведите плату в DFU (…)»
 
 MENU_RETRY = "Повторить"
 MENU_DFU_ALL = "Прошить katapult и Klipper сразу по DFU"
@@ -238,10 +245,15 @@ class Flasher:
             raise FlashError()
         rn = self.runner
         if mode == "make":
-            # make flash из katapult (sudo dfu-util -R -a 0 -s 0x08000000:leave)
-            work = firmware.katapult_work_dir(self.env.cfg.build_dir, cfg)
-            if firmware.dfu_run(rn, ["make", "-C", self.env.katapult_dir, "KCONFIG_CONFIG=%s" % (work / ".config"),
-                                     "OUT=%s/" % (work / "out"), "flash", "FLASH_DEVICE=0483:df11"]):
+            # как make flash из katapult (sudo dfu-util -d 0483:df11 -R -a 0 -s <CONFIG_FLASH_START>:leave),
+            # но напрямую: внутрь make flash не вставить timeout
+            start = firmware.config_value(firmware.katapult_work_dir(self.env.cfg.build_dir, cfg) / ".config",
+                                          "CONFIG_FLASH_START")
+            if not start:
+                ui.warn("в %s нет CONFIG_FLASH_START" % os.path.basename(str(cfg)))
+                raise FlashError()
+            if firmware.dfu_run(rn, ["dfu-util", "-d", "0483:df11", "-R", "-a", "0",
+                                     "-s", "%s:leave" % start, "-D", kbin], sudo=True):
                 return
         else:
             base = ["dfu-util", "-R", "-a", "0", "-s"]
@@ -314,11 +326,15 @@ class Flasher:
             ui.info("[dry-run] сборка %s, flashtool.py -d %s -f <bin>" % (os.path.basename(str(t.klipper_cfg)), dev))
             return Outcome(serial="DRYRUN")
         binpath = self.build_fw_safe(t.klipper_cfg, chip)
-        cp = self.runner.run(["python3", env.katapult_dir + "/scripts/flashtool.py", "-d", dev, "-f", binpath],
-                             check=False, tee=True)
+        cp = self.runner.run(with_timeout(["python3", env.katapult_dir + "/scripts/flashtool.py", "-d", dev,
+                                           "-f", binpath], firmware.FLASHTOOL_TIMEOUT),
+                             check=False, tee=True, timeout=firmware.FLASHTOOL_TIMEOUT + KILL_AFTER + 10)
         if cp.returncode != 0:
-            errs = [ln for ln in (cp.stdout or "").split("\n") if "FlashError" in ln]
-            err = errs[-1] if errs else ""
+            if cp.returncode == TIMEOUT_RC:
+                err = "превышено время ожидания (%d с); проверьте плату и кабель" % firmware.FLASHTOOL_TIMEOUT
+            else:
+                errs = [ln for ln in (cp.stdout or "").split("\n") if "FlashError" in ln]
+                err = errs[-1] if errs else ""
             ui.log("flashtool: " + (err or "ошибка"))
             ui.warn("причина: " + (err or "см. вывод выше"))
             sys.stderr.write("""
@@ -685,19 +701,28 @@ def _by_phase(*pairs):
     return lambda phase: table.get(phase, default)
 
 
-def make_alps_job(fl: Flasher, i: int) -> FlashJob:
-    """ALPS: katapult через DFU (make flash), затем Klipper через katapult."""
+def alps_title(res: "Results", hw: Hardware, i: int) -> str:
+    """«ALPS левый (T0)»; когда серийник датчика известен из printer.cfg - «ALPS левый (T0),
+    в printer.cfg 21003E…»: подпись ведёт пользователя при подключении плат в DFU."""
+    s = res.alps_expected[i] if i < len(res.alps_expected) else ""
+    return "ALPS " + hw.alps_side(i) + (", в printer.cfg " + s if s else "")
+
+
+def make_alps_job(fl: Flasher, i: int, start_phase: str) -> FlashJob:
+    """ALPS: dfuall - katapult и Klipper за один сеанс DFU (по умолчанию), full - katapult через DFU,
+    затем Klipper через katapult."""
     env, hw = fl.env, fl.hw
-    t = Target(label="ALPS " + hw.alps_side(i), chip="stm32f072xb", family="f0",
+    t = Target(label=alps_title(fl.res, hw, i), chip="stm32f072xb", family="f0",
                klipper_cfg=env.configs_dir / "stm32f072xb.config",
                katapult_cfg=fl.reg.katapult_dir / "stm32f072xb.config", kat_mode="make", bridge=0,
+               dfu_how=ALPS_DFU_HINT,
                enter_hint="переведите этот ALPS в режим DFU (BOOT + RESET, затем отпустить BOOT)")
 
     def commit(o: Outcome) -> None:
         fl.res.mcu.alps_serial[i] = o.serial
 
-    return FlashJob(t.label, t, "full", _by_phase(("dfuall", DfuAll()), ("dfuk", DfuKlipperOnly()),
-                                                  ("", KatapultThenKlipper())), commit, index=i)
+    return FlashJob(t.label, t, start_phase, _by_phase(("dfuall", DfuAll()), ("dfuk", DfuKlipperOnly()),
+                                                       ("", KatapultThenKlipper())), commit, index=i)
 
 
 def make_main_job(fl: Flasher, start_phase: str) -> FlashJob:

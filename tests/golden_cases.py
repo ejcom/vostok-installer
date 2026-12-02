@@ -60,7 +60,8 @@ STOCK_ELEC = "electronics_octopus_pro_v1.1_h723_5x2240_2xH36v1.3.cfg"
 # ----------------------------------------------------------------------------- справка и версия
 
 SCRIPTS = ["install_vostok.sh", "update_klipper_mcu.sh", "configure_vostok.sh",
-           "install_fluidd_button.sh", "install_fluidd_theme.sh", "install_klipperscreen_theme.sh"]
+           "install_fluidd_button.sh", "install_fluidd_theme.sh", "install_klipperscreen_theme.sh",
+           "vostok_menu.sh"]
 
 
 def _reg_help(script):
@@ -90,6 +91,7 @@ def _(ctx):
     ctx.run("install_vostok.sh", ["--alps", "7", "--only-detect"])
     ctx.run("install_vostok.sh", ["--config-source", "bogus", "--only-detect"])
     ctx.run("install_vostok.sh", ["--main-flash", "bogus", "--only-detect"])
+    ctx.run("install_vostok.sh", ["--alps-flash", "bogus", "--only-detect"])
     ctx.run("install_vostok.sh", ["--skip-board", "bogus", "--only-detect"])
     ctx.run("configure_vostok.sh", ["--main", "bogus"])
     ctx.run("configure_vostok.sh", ["--heads", "bogus"])
@@ -193,23 +195,26 @@ def _(ctx):
 @case("install/dry_separate_repo_sibling_clone")
 def _(ctx):
     """Установщик в отдельном репозитории (~/vostok-installer), клон vostok_configuration рядом:
-    auto берёт второй кандидат (../vostok_configuration)."""
+    конфигурация берётся из него по явному VOSTOK_CFG_LOCAL (auto клон не подхватывает)."""
     inst = ctx.p("home", "vostok-installer")
+    clone = ctx.p("home", "vostok_configuration")
     shutil.copytree(ctx.sb.install, inst, symlinks=True)
-    shutil.copytree(os.path.join(FIXTURES, "repo_root"), ctx.p("home", "vostok_configuration"), symlinks=True)
+    shutil.copytree(os.path.join(FIXTURES, "repo_root"), clone, symlinks=True)
     ctx.run(os.path.join(inst, "install_vostok.sh"),
             ["--dry-run", "--main", "h723", "--heads", "none", "--alps", "0", "-y"],
-            title="$ ~/vostok-installer/install_vostok.sh --dry-run --main h723 --heads none --alps 0 -y"
-                  " (рядом ~/vostok_configuration)")
+            env={"VOSTOK_CFG_LOCAL": clone},
+            title="$ VOSTOK_CFG_LOCAL=~/vostok_configuration ~/vostok-installer/install_vostok.sh"
+                  " --dry-run --main h723 --heads none --alps 0 -y")
 
 
 @case("install/dry_separate_repo_no_clone")
 def _(ctx):
-    """Отдельный репозиторий без клона vostok_configuration рядом: auto ничего не нашёл - архив main."""
+    """Отдельный репозиторий без клона рядом и без VOSTOK_CFG_LOCAL: конфигурация скачивается (main)."""
     inst = ctx.p("home", "vostok-installer")
     shutil.copytree(ctx.sb.install, inst, symlinks=True)
     ctx.run(os.path.join(inst, "install_vostok.sh"),
             ["--dry-run", "--main", "h723", "--heads", "none", "--alps", "0", "-y"],
+            env={"VOSTOK_CFG_LOCAL": "auto"},
             title="$ ~/vostok-installer/install_vostok.sh --dry-run --main h723 --heads none --alps 0 -y"
                   " (клона vostok_configuration рядом нет)")
 
@@ -586,6 +591,8 @@ def _(ctx):
     ctx.slow = True
     ks = ctx.p("home", "KlipperScreen")
     os.makedirs(ks + "/styles/material-dark/images", exist_ok=True)
+    os.makedirs(ks + "/ks_includes/locales/ru", exist_ok=True)     # языки установщика в KlipperScreen есть
+    os.makedirs(ks + "/ks_includes/locales/en", exist_ok=True)
     ctx.write("home/KlipperScreen/styles/material-dark/images/icon.svg", "<svg/>\n")
     ctx.write("pd/config/KlipperScreen.conf", "[main]\ntheme: material-dark\n")
     env = {"KS_DIR": ks, "FONT_DIR": ctx.p("home", ".fonts")}
@@ -593,6 +600,8 @@ def _(ctx):
     ctx.run("install_klipperscreen_theme.sh", ["-y", "--no-activate"], env=env)
     ctx.dump_tree("pd", full_globs=("KlipperScreen.conf",))
     ctx.run("install_klipperscreen_theme.sh", ["-y"], env=env)
+    ctx.dump_tree("pd", full_globs=("KlipperScreen.conf",))
+    ctx.run("install_klipperscreen_theme.sh", ["-y", "--lang", "en"], env=env)
     ctx.dump_tree("pd", full_globs=("KlipperScreen.conf",))
     ctx.run("install_klipperscreen_theme.sh", ["-y", "--uninstall"], env=env)
     ctx.dump_tree("pd", full_globs=("KlipperScreen.conf",))

@@ -17,6 +17,9 @@ $ install_vostok.sh --config-source bogus --only-detect
 $ install_vostok.sh --main-flash bogus --only-detect
 # rc=1
 ОШИБКА: --main-flash: dfu или katapult
+$ install_vostok.sh --alps-flash bogus --only-detect
+# rc=1
+ОШИБКА: --alps-flash: dfu или katapult
 $ install_vostok.sh --skip-board bogus --only-detect
 # rc=1
 ОШИБКА: --skip-board: alps, alps0, alps1, main или heads
