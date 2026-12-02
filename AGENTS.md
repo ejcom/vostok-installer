@@ -6,7 +6,7 @@ This file provides guidance to coding agents (Claude Code, Codex) when working w
 
 Установщик VOSTOK: разворачивает принтер K3D VOSTOK на чистой Debian-подобной системе по гайду [Прошивка электроники](https://k3d.tech/vostok/manual/electronics/firmware/) и ставит кнопку обновления Klipper и прошивок плат в Fluidd. Сам репозиторий конфигов принтера **не содержит**: конфигурация (`printer.cfg`, `printer_base.cfg`, `electronics_*.cfg`, `user_configs/`, `chamber_heater.cfg`) берётся из клона [dmitry-sorkin/vostok_configuration](https://github.com/dmitry-sorkin/vostok_configuration).
 
-Источник конфигов (`vostok/configurator.py`, `local_cfg_root`): режим `VOSTOK_CFG_LOCAL`, по умолчанию `auto` — ищется клон vostok_configuration в каталоге над установщиком (прежний лейаут `vostok_configuration/installer`), затем рядом (`../vostok_configuration`, например `~/vostok-installer` и `~/vostok_configuration`); в кандидате должны быть `printer.cfg` и `printer_base.cfg`. Нет клона — скачивается архив `main` (URL `cfg_tarball`). `VOSTOK_CFG_LOCAL=0` — всегда качать, путь — свой каталог; `VOSTOK_CFG_TARBALL` — свой адрес архива.
+Источник конфигов (`vostok/configurator.py`, `local_cfg_root`): по умолчанию конфигурация скачивается архивом `main` из репозитория автора dmitry-sorkin/vostok_configuration (URL `cfg_tarball`) — автор дорабатывает конфигурации, локальный клон может отставать. `VOSTOK_CFG_LOCAL=auto`/`0`/`no`/`off` (и незаданная переменная) — то же самое (клоны-соседи больше не подхватываются автоматически); `VOSTOK_CFG_LOCAL=<путь>` — свой каталог (форк, PR, оффлайн), в нём должны быть `printer.cfg` и `printer_base.cfg`; `VOSTOK_CFG_TARBALL` — свой адрес архива.
 
 ## Стек
 

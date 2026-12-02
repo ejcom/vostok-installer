@@ -294,7 +294,7 @@ DRYRUN	stm32f072xb.config	usb
 DRYRUN	stm32f072xb.config	usb
 
 == Конфигурация принтера ==
-Конфигурация берётся из локального клона: <REPO>
+Конфигурация из локального каталога (VOSTOK_CFG_LOCAL): <REPO>
 
 Конфиг электроники можно взять из репозитория vostok_configuration:
   - стандартный: корень main, поддерживается автором (electronics_octopus_pro_v1.1_h723_5x2240_2xH36v1.3.cfg);
@@ -529,7 +529,7 @@ fatal: cannot change to '<CASE>/home/klipper': No such file or directory
 DRYRUN	stm32h723xx.config	usb
 
 == Конфигурация принтера ==
-Конфигурация берётся из локального клона: <REPO>
+Конфигурация из локального каталога (VOSTOK_CFG_LOCAL): <REPO>
 Чистая установка: пины и параметры моторов берутся из стокового конфига main (electronics_octopus_pro_v1.1_h723_5x2240_2xH36v1.3.cfg)
 конфиг электроники сгенерирован: electronics_octopus_pro_v1.1_h723_7x5160.cfg (драйверы: all=5160)
   подставлено пинов из эталона: 42
@@ -659,7 +659,7 @@ KIAUH: install fluidd --install-config
 DRYRUN	stm32h723xx.config	usb
 
 == Конфигурация принтера ==
-Конфигурация берётся из локального клона: <REPO>
+Конфигурация из локального каталога (VOSTOK_CFG_LOCAL): <REPO>
 
 Конфиг электроники можно взять из репозитория vostok_configuration:
   - стандартный: корень main, поддерживается автором (electronics_octopus_pro_v1.1_h723_5x2240_2xH36v1.3.cfg);
@@ -853,7 +853,7 @@ fatal: cannot change to '<CASE>/home/klipper': No such file or directory
 000000000000	stm32g0b1xx-can.config	can
 
 == Конфигурация принтера ==
-Конфигурация берётся из локального клона: <REPO>
+Конфигурация из локального каталога (VOSTOK_CFG_LOCAL): <REPO>
 
 Конфиг электроники можно взять из репозитория vostok_configuration:
   - стандартный: корень main, поддерживается автором (electronics_octopus_pro_v1.1_h723_5x2240_2xH36v1.3.cfg);
@@ -983,7 +983,7 @@ fatal: cannot change to '<CASE>/home/klipper': No such file or directory
 DRYRUN	stm32h723xx.config	usb
 
 == Конфигурация принтера ==
-Конфигурация берётся из локального клона: <REPO>
+Конфигурация из локального каталога (VOSTOK_CFG_LOCAL): <REPO>
 
 Конфиг электроники можно взять из репозитория vostok_configuration:
   - стандартный: корень main, поддерживается автором (electronics_octopus_pro_v1.1_h723_5x2240_2xH36v1.3.cfg);
@@ -1206,7 +1206,7 @@ serial: /dev/serial/by-id/usb-Klipper_stm32h723xx_DRYRUN-if00
   Внимание, Octopus Pro v1.1 H723: в v1.1 часть пинов изменена относительно v1.0 и не совпадает с листами/конфигами v1.0: HE0=PA0 (было PA2), HE2=PB0 (было PB10), Motor3-EN=PA2 (было PA0), RGB=PB10 (было PB0); Motor3-EN на картинке не указан. Список изменений: https://github.com/bigtreetech/BIGTREETECH-OCTOPUS-Pro#changes-in-v11-compared-to-v10
 установка завершена
 @@@@ CASE install/dry_separate_repo_sibling_clone
-$ ~/vostok-installer/install_vostok.sh --dry-run --main h723 --heads none --alps 0 -y (рядом ~/vostok_configuration)
+$ VOSTOK_CFG_LOCAL=~/vostok_configuration ~/vostok-installer/install_vostok.sh --dry-run --main h723 --heads none --alps 0 -y
 # rc=0
 
 == Проверки ==
@@ -1288,7 +1288,7 @@ fatal: cannot change to '<CASE>/home/klipper': No such file or directory
 DRYRUN	stm32h723xx.config	usb
 
 == Конфигурация принтера ==
-Конфигурация берётся из локального клона: <CASE>/home/vostok_configuration
+Конфигурация из локального каталога (VOSTOK_CFG_LOCAL): <CASE>/home/vostok_configuration
 
 Конфиг электроники можно взять из репозитория vostok_configuration:
   - стандартный: корень main, поддерживается автором (electronics_octopus_pro_v1.1_h723_5x2240_2xH36v1.3.cfg);
@@ -1459,7 +1459,7 @@ Octopus Pro v1.1 H723: пропускаю
 0123456789AB	stm32h723xx.config	usb
 
 == Конфигурация принтера ==
-Конфигурация берётся из локального клона: <REPO>
+Конфигурация из локального каталога (VOSTOK_CFG_LOCAL): <REPO>
 
 Конфиг электроники можно взять из репозитория vostok_configuration:
   - стандартный: корень main, поддерживается автором (electronics_octopus_pro_v1.1_h723_5x2240_2xH36v1.3.cfg);
@@ -1620,7 +1620,7 @@ fatal: cannot change to '<CASE>/home/klipper': No such file or directory
 000000000000	stm32h723xx-canbridge.config	bridge
 
 == Конфигурация принтера ==
-Конфигурация берётся из локального клона: <REPO>
+Конфигурация из локального каталога (VOSTOK_CFG_LOCAL): <REPO>
 
 Конфиг электроники можно взять из репозитория vostok_configuration:
   - стандартный: корень main, поддерживается автором (electronics_octopus_pro_v1.1_h723_5x2240_2xH36v1.3.cfg);

@@ -843,7 +843,8 @@ class TestStageConfig(Base):
     def test_download_errors(self):
         c = self.configurator(cf.Options(config_source="standard"), cfg_local="0", cfg_tarball="file:///nonexistent.tgz")
         res, _, _ = capture(c.stage_config)
-        self.assertEqual(str(res), "не удалось скачать file:///nonexistent.tgz")
+        self.assertEqual(str(res), "не удалось скачать file:///nonexistent.tgz: задайте VOSTOK_CFG_LOCAL=<каталог> "
+                                   "с конфигурацией для работы без сети")
         bad = self.tmp / "bad.tgz"
         bad.write_text("не архив", encoding="utf-8")
         c = self.configurator(cf.Options(config_source="standard"), cfg_local="0", cfg_tarball="file://" + str(bad))
@@ -857,6 +858,15 @@ class TestStageConfig(Base):
         c = self.configurator(cf.Options(config_source="standard"), cfg_local="0", cfg_tarball="file://" + str(empty))
         res, _, _ = capture(c.stage_config)
         self.assertEqual(str(res), "в архиве нет printer.cfg/printer_base.cfg")
+
+    def test_cfg_source_label(self):
+        self.assertEqual(cf._cfg_source_label(
+            "https://codeload.github.com/dmitry-sorkin/vostok_configuration/tar.gz/refs/heads/main"),
+            "dmitry-sorkin/vostok_configuration (main, скачано)")
+        self.assertEqual(cf._cfg_source_label(
+            "https://github.com/ejcom/vostok_configuration/archive/refs/heads/main.tar.gz"),
+            "ejcom/vostok_configuration (main, скачано)")
+        self.assertEqual(cf._cfg_source_label("file:///tmp/x.tgz"), "file:///tmp/x.tgz")
 
     def test_tarball_path_traversal_is_skipped(self):
         evil = self.tmp / "evil.tgz"
@@ -904,10 +914,11 @@ class TestStageConfig(Base):
         self.assertIn("не удалось скачать", str(cm.exception))
 
     def test_local_cfg_root(self):
-        self.assertEqual(self.configurator(cfg_local=str(ROOT)).local_cfg_root(), ROOT)
-        for mode in ("0", "no", "off"):
+        # по умолчанию и при auto/0/no/off конфигурация скачивается из репозитория автора
+        for mode in (None, "auto", "0", "no", "off"):
             self.assertIsNone(self.configurator(cfg_local=mode).local_cfg_root())
-        self.assertIsNone(self.configurator(cfg_local=str(self.tmp)).local_cfg_root())    # явный путь без printer.cfg
+        self.assertEqual(self.configurator(cfg_local=str(ROOT)).local_cfg_root(), ROOT)
+        self.assertIsNone(self.configurator(cfg_local=str(self.tmp)).local_cfg_root())    # путь без printer.cfg
 
         def clone(root, base=True):
             """Минимальный клон vostok_configuration: printer.cfg и (если base) printer_base.cfg."""
@@ -917,23 +928,16 @@ class TestStageConfig(Base):
                 (root / "printer_base.cfg").touch()
             return root
 
-        def auto(install_dir):
-            return self.configurator(cfg_local="auto", install_dir=install_dir).local_cfg_root()
-
+        # клон рядом (и в каталоге над установщиком) больше не подхватывается автоматически
         home = self.tmp / "home"
         inside = home / "vostok_configuration" / "installer"    # старый лейаут: установщик внутри клона
         separate = home / "vostok-installer"                    # отдельный репозиторий, клоны рядом
-        self.assertIsNone(auto(inside))                         # клона нет - скачивать
-        self.assertIsNone(auto(separate))
         cfg = clone(home / "vostok_configuration")
-        self.assertEqual(auto(inside), cfg)                     # родитель установщика
-        self.assertEqual(auto(separate), cfg)                   # соседний клон vostok_configuration
+        for inst in (inside, separate):
+            self.assertIsNone(self.configurator(cfg_local="auto", install_dir=inst).local_cfg_root())
+            self.assertEqual(self.configurator(cfg_local=str(cfg), install_dir=inst).local_cfg_root(), cfg)
         (cfg / "printer_base.cfg").unlink()
-        self.assertIsNone(auto(inside))                         # неполный клон не считается
-        self.assertIsNone(auto(separate))
-        (cfg / "printer_base.cfg").touch()
-        clone(home)                                             # родитель - тоже клон: он раньше соседнего
-        self.assertEqual(auto(separate), home)
+        self.assertIsNone(self.configurator(cfg_local=str(cfg)).local_cfg_root())    # неполный каталог не считается
 
 
 def shutil_copy_tree(src, dst):

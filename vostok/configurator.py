@@ -82,8 +82,9 @@ USAGE = """Использование: configure_vostok.sh [опции]
   -V, --version         показать версию установщика
   -h, --help            эта справка
 
-Переменные окружения: PRINTER_DATA, VOSTOK_CFG_LOCAL (по умолчанию auto: клон vostok_configuration,
-в котором лежит установщик, или ../vostok_configuration; 0 - всегда скачивать конфигурацию, ПУТЬ - свой каталог).
+Переменные окружения: PRINTER_DATA, VOSTOK_CFG_LOCAL (по умолчанию конфигурация скачивается из
+репозитория автора dmitry-sorkin/vostok_configuration, main; auto и 0 - то же самое,
+ПУТЬ - взять конфигурацию из своего каталога).
 """
 
 
@@ -466,6 +467,19 @@ def _first_include(printer_cfg: Path) -> str:
     return ""
 
 
+def _cfg_source_label(url: str) -> str:
+    """Короткое имя источника конфигурации для сообщений: «owner/repo» из URL GitHub, иначе весь URL."""
+    m = re.search(r"github\.com/([^/]+)/([^/]+)", url)
+    if m:
+        repo = m.group(2)
+        for suf in (".git", ".tar.gz", "/tar.gz"):
+            if repo.endswith(suf):
+                repo = repo[: -len(suf)]
+        branch = "main, " if "/refs/heads/main" in url or "/archive/refs/heads/main" in url else ""
+        return "%s/%s (%sскачано)" % (m.group(1), repo, branch)
+    return url
+
+
 def _fetch_tarball(url: str, dest_root: Path, workdir: Path) -> None:
     """Скачать архив конфигурации и распаковать его в dest_root без верхнего каталога (``--strip-components=1``)."""
     tarball = workdir / "vostok_configuration.tar.gz"
@@ -474,7 +488,8 @@ def _fetch_tarball(url: str, dest_root: Path, workdir: Path) -> None:
             shutil.copyfileobj(resp, out)
     except (OSError, ValueError, http.client.HTTPException) as e:     # URLError, HTTPError, таймаут - подклассы OSError
         ui.log("загрузка %s: %s" % (url, e))
-        raise VostokError("не удалось скачать %s" % url)
+        raise VostokError("не удалось скачать %s: задайте VOSTOK_CFG_LOCAL=<каталог> с конфигурацией "
+                          "для работы без сети" % url)
     dest_root.mkdir(parents=True, exist_ok=True)
     try:
         links = []
@@ -1024,31 +1039,27 @@ class Configurator:
     # --- запись конфигурации
 
     def local_cfg_root(self) -> Optional[Path]:
-        """Каталог с printer.cfg/printer_base.cfg/electronics_*.cfg; None - нужно скачать.
+        """Локальный каталог конфигурации (printer.cfg/printer_base.cfg/electronics_*.cfg) или None.
 
-        auto (по умолчанию): клон vostok_configuration, в котором лежит установщик (прежний лейаут),
-        либо клон vostok_configuration рядом с отдельным репозиторием установщика; нет ни того,
-        ни другого - архив main."""
+        По умолчанию (VOSTOK_CFG_LOCAL не задан, а также auto и 0/no/off) конфигурация скачивается
+        из репозитория автора (cfg_tarball, main dmitry-sorkin/vostok_configuration): автор
+        дорабатывает конфигурации, локальный клон может отставать. Явный путь — использовать
+        свой каталог (форк, PR, работа без сети); в нём должны быть printer.cfg и printer_base.cfg."""
         mode = self.env.cfg_local
-        if mode in ("0", "no", "off"):
+        if not mode or mode in ("0", "no", "off", "auto"):
             return None
-        if mode != "auto":
-            root = Path(mode)
-            return root if (root / "printer.cfg").is_file() and (root / "printer_base.cfg").is_file() else None
-        parent = self.env.install_dir.parent
-        for root in (parent, parent / "vostok_configuration"):
-            if (root / "printer.cfg").is_file() and (root / "printer_base.cfg").is_file():
-                return root
-        return None
+        root = Path(mode)
+        return root if (root / "printer.cfg").is_file() and (root / "printer_base.cfg").is_file() else None
 
     def _config_root(self, local_root: Optional[Path], tmp: Path) -> Path:
         if local_root:
-            ui.info("Конфигурация берётся из локального клона: %s" % local_root)
+            ui.info("Конфигурация из локального каталога (VOSTOK_CFG_LOCAL): %s" % local_root)
             return local_root
         cfg_root = tmp / "src"
         _fetch_tarball(self.env.cfg_tarball, cfg_root, tmp)
         if not ((cfg_root / "printer.cfg").is_file() and (cfg_root / "printer_base.cfg").is_file()):
             raise VostokError("в архиве нет printer.cfg/printer_base.cfg")
+        ui.info("Конфигурация: %s (скачано)" % _cfg_source_label(self.env.cfg_tarball))
         return cfg_root
 
     def _report_cfg_state(self) -> None:

@@ -275,7 +275,7 @@ Example: with heads without toolhead boards the head thermistors sit on `PF4`/`P
 | `-V`, `--version` | installer version (file `VERSION`) |
 | `-h`, `--help` | help |
 
-Environment variables: `PRINTER_DATA`, `VOSTOK_CFG_LOCAL` (default `auto`: files come from a `vostok_configuration` clone — the directory above the installer or `../vostok_configuration`; without a clone `main` is downloaded; `0` always downloads `main`; a path uses your own directory), `VOSTOK_CFG_TARBALL` (URL of the configuration archive).
+Environment variables: `PRINTER_DATA`, `VOSTOK_CFG_LOCAL` (by default the configuration is downloaded from the author's repository dmitry-sorkin/vostok_configuration, the `main` branch — the author keeps improving the configs; `auto`/`0`/`no`/`off` and an unset variable mean the same; a path uses your own directory — a fork, a PR, offline work), `VOSTOK_CFG_TARBALL` (URL of the configuration archive).
 
 The script exits with code 1 on an error (no `python3`, no `printer_data` directory, generating or writing a file failed) and with 0 otherwise, including when there are warnings.
 

@@ -317,6 +317,9 @@ class Sandbox:
             "BUILD_DIR": os.path.join(case_dir, "build"),
             "FIRMWARE_DIR": os.path.join(case_dir, "firmware"),
             "BYID_DIR": os.path.join(case_dir, "byid"),
+            # макет песочницы - прежний «установщик внутри клона конфигов», но с 1.11 auto клон не
+            # подхватывает: закрепляем его явно, кейсы новой семантики перекрывают своим значением
+            "VOSTOK_CFG_LOCAL": self.repo,
             "KERNEL_CONFIG": os.path.join(FIXTURES, "kernel_config_can"),
             "MIN_FREE_MB": "0", "MIN_MEM_MB": "0",
             "GOLDEN_SHIM_LOG": os.path.join(case_dir, "shim.log"),

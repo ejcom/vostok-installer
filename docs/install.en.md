@@ -19,7 +19,7 @@ cd vostok-installer
 ./configure_vostok.sh --dry-run     # config setup only, no installation or flashing
 ```
 
-Keep the installer directory in place: the update button runs the scripts from it. With `VOSTOK_CFG_LOCAL=auto` (the default) the installer looks for the printer configuration in a vostok_configuration clone: first in the directory above the installer (the former `vostok_configuration/installer` layout; handy for testing forks and PRs), then in `../vostok_configuration` (two clones side by side, for example `~/vostok-installer` and `~/vostok_configuration`); a candidate must contain `printer.cfg` and `printer_base.cfg`, otherwise it is skipped. Without a clone `main` is downloaded. `VOSTOK_CFG_LOCAL=0` forces the download, `VOSTOK_CFG_LOCAL=/path` uses your own directory.
+Keep the installer directory in place: the update button runs the scripts from it. The printer configuration is downloaded from the author's repository [dmitry-sorkin/vostok_configuration](https://github.com/dmitry-sorkin/vostok_configuration) (the `main` branch) — the author keeps improving the configs, a local clone can be stale. To use your own directory (a fork, a PR, offline work) set `VOSTOK_CFG_LOCAL=/path`; `VOSTOK_CFG_LOCAL=auto`/`0` (the default) always downloads; the directory must contain `printer.cfg` and `printer_base.cfg`.
 
 ## What the installer does
 

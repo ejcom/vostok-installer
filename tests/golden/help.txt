@@ -26,8 +26,9 @@ $ configure_vostok.sh --help
   -V, --version         показать версию установщика
   -h, --help            эта справка
 
-Переменные окружения: PRINTER_DATA, VOSTOK_CFG_LOCAL (по умолчанию auto: клон vostok_configuration,
-в котором лежит установщик, или ../vostok_configuration; 0 - всегда скачивать конфигурацию, ПУТЬ - свой каталог).
+Переменные окружения: PRINTER_DATA, VOSTOK_CFG_LOCAL (по умолчанию конфигурация скачивается из
+репозитория автора dmitry-sorkin/vostok_configuration, main; auto и 0 - то же самое,
+ПУТЬ - взять конфигурацию из своего каталога).
 $ configure_vostok.sh -V
 # rc=0
 VOSTOK installer 1.3a
@@ -58,8 +59,9 @@ $ configure_vostok.sh --no-such-option
   -V, --version         показать версию установщика
   -h, --help            эта справка
 
-Переменные окружения: PRINTER_DATA, VOSTOK_CFG_LOCAL (по умолчанию auto: клон vostok_configuration,
-в котором лежит установщик, или ../vostok_configuration; 0 - всегда скачивать конфигурацию, ПУТЬ - свой каталог).
+Переменные окружения: PRINTER_DATA, VOSTOK_CFG_LOCAL (по умолчанию конфигурация скачивается из
+репозитория автора dmitry-sorkin/vostok_configuration, main; auto и 0 - то же самое,
+ПУТЬ - взять конфигурацию из своего каталога).
 ОШИБКА: неизвестная опция: --no-such-option
 @@@@ CASE help/install_fluidd_button
 $ install_fluidd_button.sh --help
