@@ -18,7 +18,7 @@ This file provides guidance to coding agents (Claude Code, Codex) when working w
 ## Структура репозитория
 
 ```
-install_vostok.sh            # Первичная установка: ПО, прошивка плат, конфигурация. Конфиги - из клона рядом, иначе скачивает main.
+install_vostok.sh            # Первичная установка: ПО (KIAUH/Klipper/Moonraker/Fluidd, katapult, KlipperScreen), темы, прошивка плат, конфигурация. Конфиги скачиваются из main автора или берутся из VOSTOK_CFG_LOCAL.
 configure_vostok.sh          # Настройка конфига отдельно от установки (electronics_*.cfg, [mcu], модули).
 update_klipper_mcu.sh        # Обновление Klipper и перепрошивка MCU (USB и CAN) через katapult; его же запускает кнопка Fluidd.
 install_fluidd_button.sh     # Сервис mcu-update для меню питания Fluidd.

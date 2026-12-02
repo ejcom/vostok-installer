@@ -70,6 +70,11 @@ hardware. `--dry-run`, `--reflash` and `--upgrade` are checkboxes under «Extras
 passes `-y`: after a flashing failure the installer shows the retry menu instead of silently
 skipping the board.
 
+The “KlipperScreen (touchscreen)” checkbox installs KlipperScreen with its stock script (X11, a
+standalone service, a few minutes); its theme is the “Themes” stage. Untick it on a printer without
+a touchscreen. KlipperScreen belongs to the stage “Packages and KIAUH/Klipper/Moonraker/Fluidd”:
+with that stage off it is not installed either.
+
 ![Wizard: main board choice](img/menu/en/wizard-main.png)
 
 ![Wizard: install stages](img/menu/en/wizard-stages.png)

@@ -5,7 +5,8 @@
 # Что делает (каждый этап можно повторять, готовое пропускается):
 #   1. пакеты (apt);
 #   2. KIAUH, форк Klipper dmbutyugin/klipper (generic-cartesian), Moonraker, Fluidd,
-#      расширение gcode_shell_command, katapult;
+#      расширение gcode_shell_command, katapult; затем KlipperScreen для сенсорного экрана
+#      (репозиторий и его штатный скрипт установки без вопросов; --skip-klipperscreen);
 #   3. определяет подключённые MCU, спрашивает про отсутствующее (платы голов, ALPS) и показывает план;
 #   4. при наличии плат голов настраивает CAN-интерфейс can0 (1 Мбит, txqueuelen 128);
 #   5. прошивает katapult и Klipper: ALPS (F072, DFU), платы голов Fysetc H36 или BTT EBB42,
@@ -18,7 +19,7 @@
 #      (существующий конфиг VOSTOK: меняются только электроника, [mcu] и include; пустой или чужой printer.cfg считается чистой установкой);
 #   7. ставит кнопку обновления в Fluidd (install_fluidd_button.sh);
 #   8. ставит тему K3D VOSTOK в Fluidd (install_fluidd_theme.sh) и, если есть KlipperScreen,
-#      в него (install_klipperscreen_theme.sh).
+#      в него (install_klipperscreen_theme.sh) с перезапуском KlipperScreen.
 #
 # Запускать от обычного пользователя в терминале (sudo спросит пароль один раз).
 # Подробности: README.md, ./install_vostok.sh --help

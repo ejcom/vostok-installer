@@ -4,6 +4,18 @@
 
 The current version is stored in the `VERSION` file (`-V`/`--version` in every script). Description: [README.en.md](README.en.md).
 
+## 1.13 — 2026-12-02
+
+The installer installs KlipperScreen and its theme.
+
+- KlipperScreen for the touchscreen is now installed by the installer (before 1.13 — only the theme, and only if `~/KlipperScreen` already existed; KlipperScreen itself was installed by hand or through the KIAUH menu). In the software stage, right after KIAUH/Fluidd/katapult, the KlipperScreen repository is cloned and its stock install script runs without questions: X11, a standalone service, NetworkManager left alone (otherwise the script would install it and reboot the machine). It takes a few minutes — X11 and build packages, the Python environment. An already installed KlipperScreen is left alone. The reason: in the clean run of 2026-12-02 a manually installed KlipperScreen disappeared together with its theme, and the installer could not restore it.
+- On by default; opt out with `--skip-klipperscreen` or by unticking “KlipperScreen (touchscreen)” in the menu wizard (the second item of the install stages; it belongs to the stage “Packages and KIAUH/Klipper/Moonraker/Fluidd”). `--skip-software` skips it too. The KlipperScreen directory is the `KS_DIR` variable (`~/KlipperScreen` by default).
+- If it fails (network, pip, sudo) — a warning, the installation goes on, exit code 1: the component is optional. The unit `/etc/systemd/system/KlipperScreen.service` is checked after the script — the script has no `set -e`, so a failure in the middle is not always visible in the exit code.
+- The KlipperScreen theme is installed right away and KlipperScreen is restarted: the stock script starts the service before the theme exists, so earlier the theme appeared on the screen only after a manual restart. In `--dry-run` the KlipperScreen theme and the restart are shown when it would be installed (before, the line was lost: in a dry run `~/KlipperScreen` does not exist yet).
+- The menu item “KlipperScreen theme” without KlipperScreen now explains where to get it instead of “KlipperScreen не установлен? (--ks-dir)”.
+- What the stock script changes on the system (boot into `multi-user.target`, groups, the polkit rule, `Xwrapper.config`) — in [troubleshooting.en.md](docs/troubleshooting.en.md#klipperscreen-did-not-install). KlipperScreen itself is not removed by the installer.
+- README: fixed an outdated description of the config source — since 1.11 the config is always downloaded from the author's `main`; your own directory is set with `VOSTOK_CFG_LOCAL=<path>`.
+
 ## 1.12 — 2026-12-02
 
 Menu questions come with the stage context; apt and script output lands in the result and the log.

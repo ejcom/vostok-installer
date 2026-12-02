@@ -14,9 +14,9 @@
 
 ## KlipperScreen
 
-`install_klipperscreen_theme.sh` (called by the installer when `~/KlipperScreen` exists; skip with `--skip-theme`) installs the "vostok" theme on the touchscreen: the site palette, the K3D mark on the splash screen, Tektur font in headings.
+`install_klipperscreen_theme.sh` installs the "vostok" theme on the touchscreen: the site palette, the K3D mark on the splash screen, Tektur font in headings. Since 1.13 the installer installs KlipperScreen itself (the stage “Packages and KIAUH/Klipper/Moonraker/Fluidd”, on by default; no screen — `--skip-klipperscreen`), then calls this script and restarts KlipperScreen, so the theme is on the screen right away. A KlipperScreen that was installed earlier (by hand, for example) is left alone — only the theme is installed. Skip the theme with `--skip-theme`.
 
 - `~/KlipperScreen/styles/vostok` is assembled from the `material-dark` icons plus our `style.css`, `style.conf` and `klipper.svg` (from `klipperscreen-theme/`). It is untracked by git, but KlipperScreen updates through Moonraker leave it alone.
 - The Tektur font (OFL) goes to `~/.local/share/fonts` without sudo.
 - `theme = vostok` is written to `KlipperScreen.conf` (backup `.bak-<date>`; if a theme was already picked on the screen, the machine-written block is edited). If another theme is selected the script asks (`--force` replaces it without asking). A foreign `styles/vostok` directory is not overwritten without `--force`.
-- Then restart KlipperScreen: `sudo systemctl restart KlipperScreen`. After a KlipperScreen update run the script again to refresh the icons. Options: `--ks-dir`, `--printer-data`, `--no-activate`, `--dry-run`, `--uninstall`.
+- Run on its own, the script does not restart KlipperScreen: `sudo systemctl restart KlipperScreen` (or pick the theme in Settings → Theme — it applies at once). After a KlipperScreen update run the script again to refresh the icons. Options: `--ks-dir`, `--printer-data`, `--no-activate`, `--dry-run`, `--uninstall`.

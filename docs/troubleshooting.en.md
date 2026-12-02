@@ -32,6 +32,17 @@ If after installation Klipper reports an error like `Unknown pin chip name 'T0CB
 
 To fix a config written by an older version: run `./install_vostok.sh configure`, choose “Generate your own config” (or a file that matches your electronics) — the installer writes a valid config, the previous one is kept as `*.bak-<date>`. If you edit the config by hand: connect the `[include electronics_…].cfg` matching your scheme and make sure every pin prefix (`T0CB:`, `alps:`) has its own `[mcu …]` section.
 
+## KlipperScreen did not install
+
+Since 1.13 the installer installs KlipperScreen for the touchscreen itself (before that it only installed the theme when KlipperScreen was already there) with the stock script `scripts/KlipperScreen-install.sh` from the KlipperScreen repository. The answers are passed to the script in advance: X11, a standalone service, NetworkManager is not installed (otherwise the script would install it and reboot the machine). The installation takes a few minutes: X11 and build packages, the Python environment (`~/.KlipperScreen-env`).
+
+- **«KlipperScreen установить не удалось; позже: bash ~/KlipperScreen/scripts/KlipperScreen-install.sh»** — usually the network (pip could not download the packages) or an interrupted sudo. The reason is in the stage output and in `~/printer_data/logs/vostok_install.log`. Repeat the command from the message (answering the script's questions: service — `Y`, X11 — `Enter`), then install the theme: `./install_klipperscreen_theme.sh`. The installation does not need to be started again — everything else is already done.
+- **«служба KlipperScreen не создана»** — the script finished, but there is no `/etc/systemd/system/KlipperScreen.service` unit (the script has no `set -e`, so a failure in the middle is not always visible in the exit code): repeat the command from the message.
+- **The theme is not on the screen** — `sudo systemctl restart KlipperScreen`; the KlipperScreen log is `~/printer_data/logs/KlipperScreen.log`.
+- **Without a touchscreen** the installer should not install it: `--skip-klipperscreen` or untick “KlipperScreen (touchscreen)” in the menu wizard.
+
+Besides about 30 packages, the stock script changes: the default boot target becomes `multi-user.target` (console); the user is added to the groups `tty`, `netdev`, `network`, `klipperscreen` (take effect after a new login); the polkit rule `/etc/polkit-1/rules.d/KlipperScreen.rules` (reboot and shutdown from the screen); `/etc/X11/Xwrapper.config` (`allowed_users=anybody`); `~/.KlipperScreen-env` is recreated. The network panel in KlipperScreen needs NetworkManager — if the system does not have it, the installer does not install it.
+
 ## The menu does not start
 
 `vostok_menu.sh` needs a real terminal and a dialog program:
