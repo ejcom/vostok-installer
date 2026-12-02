@@ -16,6 +16,7 @@ import re
 import shutil
 import sys
 import tempfile
+import time
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
@@ -27,6 +28,8 @@ from .system import Runner, can_manage_services
 
 THEME_MARK = "VOSTOK-THEME"          # маркер в первой строке нашего custom.css / style.css
 THEME_NAME = "K3D VOSTOK"
+MOON_TRIES = 3         # попыток запроса к Moonraker в скрипте темы
+MOON_PAUSE = 2         # секунд между попытками: после рестарта Moonraker слушает порт не сразу
 
 USAGE_BUTTON = """\
 Использование: install_fluidd_button.sh [опции]
@@ -652,6 +655,20 @@ class FluiddTheme:
 
     # -- установка
 
+    def moon_request(self, method: str, url: str, data: Optional[bytes] = None) -> Optional[bytes]:
+        """Запрос к Moonraker с повторами (MOON_TRIES × MOON_PAUSE): сразу после рестарта Moonraker
+        слушает порт не сразу - ``systemctl restart`` возвращается раньше (живой прогон 1.11: скрипт
+        темы отработал за секунду до «Starting Moonraker on (0.0.0.0, 7125)»). None - все попытки неудачны."""
+        res = None
+        for attempt in range(MOON_TRIES):
+            res = self.http(method, url, data, 10)
+            if res is not None:
+                return res
+            if attempt + 1 < MOON_TRIES:
+                ui.log("Moonraker не ответил на %s %s, повтор через %d с" % (method, url, MOON_PAUSE))
+                time.sleep(MOON_PAUSE)
+        return res
+
     def checks(self) -> None:
         o = self.o
         ui.step("Проверки")
@@ -666,7 +683,7 @@ class FluiddTheme:
             raise VostokError("%s не разобрать как JSON" % self.fluidd_cfg)
         if not os.path.isdir(os.path.join(o.printer_data, "config")):
             raise VostokError("нет каталога %s/config (--printer-data)" % o.printer_data)
-        if o.activate and self.http("GET", "%s/server/info" % o.moonraker_url, None, 5) is None:
+        if o.activate and self.moon_request("GET", "%s/server/info" % o.moonraker_url) is None:
             raise VostokError("Moonraker недоступен (%s), либо запустите с --no-activate" % o.moonraker_url)
         ui.ok("проверки пройдены")
 
@@ -720,7 +737,7 @@ class FluiddTheme:
         if o.dry_run:
             ui.info("[dry-run] POST %s %s" % (self.db_url, value))
         else:
-            if self.http("POST", self.db_url, value.encode("utf-8"), 10) is None:
+            if self.moon_request("POST", self.db_url, value.encode("utf-8")) is None:
                 raise VostokError("не удалось записать тему в базу Moonraker")
             ui.ok("тема включена")
 

@@ -648,19 +648,44 @@ class TestStartButtonTheme(Base):
         d = self.env.install_dir
         c = self.ctx()
         self.runner.on((str(d / "install_fluidd_button.sh"),), 1)
-        self.runner.on((str(d / "install_fluidd_theme.sh"),), 0)
+        self.runner.on((str(d / "install_fluidd_theme.sh"),), 0, "тема включена\n")   # вывод обёртки - на экран (tee)
         install.stage_button(c)
         self.assertIn("кнопку установить не удалось; позже: %s/install_fluidd_button.sh" % d, self.err.getvalue())
         self.assertEqual(c.finish_rc, 1)
         c = self.ctx()
-        install.stage_theme(c)
+        with mock.patch.object(install, "wait_moonraker", return_value=True):
+            install.stage_theme(c)
         self.assertEqual((self.runner.called(str(d / "install_fluidd_theme.sh"), "-y"), c.finish_rc), (1, 0))
         self.assertEqual(self.runner.called(str(d / "install_klipperscreen_theme.sh")), 0)    # нет KlipperScreen
         (self.home / "KlipperScreen" / "styles").mkdir(parents=True)
         self.runner.on((str(d / "install_klipperscreen_theme.sh"),), 1)
-        install.stage_theme(c)
+        with mock.patch.object(install, "wait_moonraker", return_value=True):
+            install.stage_theme(c)
         self.assertEqual(c.finish_rc, 1)
         self.assertIn("тему KlipperScreen установить не удалось", self.err.getvalue())
+        # обёртки - с tee: их вывод попадает в буфер этапа меню и в журнал, иначе причина сбоя
+        # (живой прогон 1.11: тема не включилась) видна только на экране, пока окно итога её закроет
+        self.assertEqual(self.runner.tee_flags[-3:], [True, True, True])
+        self.assertIn("тема включена", self.out.getvalue())
+
+    def test_theme_waits_for_moonraker(self):
+        """Установщик кнопки перезапускает Moonraker, а слушает порт тот не сразу (живой прогон 1.11:
+        тема не включилась): перед скриптом темы ждём готовности; не дождались - предупреждение,
+        скрипт всё равно запускается и сам повторяет запросы."""
+        d = self.env.install_dir
+        c = self.ctx()
+        self.runner.on((str(d / "install_fluidd_theme.sh"),), 0, "тема включена\n")
+        with mock.patch.object(install, "wait_moonraker", return_value=True) as wait:
+            install.stage_theme(c)
+        wait.assert_called_once()
+        self.assertEqual(wait.call_args[1], {"tries": 30})
+        self.assertEqual(c.finish_rc, 0)
+        self.assertIn("тема включена", self.out.getvalue())            # вывод обёртки - на экран (tee)
+        c = self.ctx()
+        with mock.patch.object(install, "wait_moonraker", return_value=False):
+            install.stage_theme(c)
+        self.assertIn("Moonraker не отвечает", self.err.getvalue())
+        self.assertEqual(self.runner.called(str(d / "install_fluidd_theme.sh"), "-y"), 2)
 
     def test_button_and_theme_dry_run(self):
         (self.home / "KlipperScreen" / "styles").mkdir(parents=True)

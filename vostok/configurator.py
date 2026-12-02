@@ -433,9 +433,11 @@ def _echo(text: str) -> None:
 
 
 def _eecho(text: str) -> None:
-    """Вывод в stderr без цвета и без журнала (printf … >&2 в bash)."""
+    """Вывод в stderr без цвета; плюс строка в журнал (если он включён) - так списки конфликтов
+    пинов и проблем конфига остаются в журнале, а не только на экране (в меню экран скрыт окном)."""
     sys.stderr.write(text + "\n")
     sys.stderr.flush()
+    ui.log(text)
 
 
 def print_pinouts(reg: Registry, hw: Hardware) -> None:
@@ -468,15 +470,16 @@ def _first_include(printer_cfg: Path) -> str:
 
 
 def _cfg_source_label(url: str) -> str:
-    """Короткое имя источника конфигурации для сообщений: «owner/repo» из URL GitHub, иначе весь URL."""
+    """Короткое имя источника конфигурации для сообщений: «owner/repo (ветка)» из URL GitHub,
+    иначе весь URL. О том, скачан каталог или задан путём, говорит сама фраза."""
     m = re.search(r"github\.com/([^/]+)/([^/]+)", url)
     if m:
         repo = m.group(2)
         for suf in (".git", ".tar.gz", "/tar.gz"):
             if repo.endswith(suf):
                 repo = repo[: -len(suf)]
-        branch = "main, " if "/refs/heads/main" in url or "/archive/refs/heads/main" in url else ""
-        return "%s/%s (%sскачано)" % (m.group(1), repo, branch)
+        branch = " (main)" if "/refs/heads/main" in url or "/archive/refs/heads/main" in url else ""
+        return "%s/%s%s" % (m.group(1), repo, branch)
     return url
 
 
@@ -1059,7 +1062,7 @@ class Configurator:
         _fetch_tarball(self.env.cfg_tarball, cfg_root, tmp)
         if not ((cfg_root / "printer.cfg").is_file() and (cfg_root / "printer_base.cfg").is_file()):
             raise VostokError("в архиве нет printer.cfg/printer_base.cfg")
-        ui.info("Конфигурация: %s (скачано)" % _cfg_source_label(self.env.cfg_tarball))
+        ui.info("Конфигурация скачана: %s" % _cfg_source_label(self.env.cfg_tarball))
         return cfg_root
 
     def _report_cfg_state(self) -> None:

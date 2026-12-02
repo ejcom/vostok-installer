@@ -211,10 +211,13 @@ class TestPackagesAndSoftware(Sandbox):
     def test_packages_install_missing_only(self):
         self.runner.on(("dpkg", "-s", "dfu-util"), 1)
         self.runner.on(("dpkg", "-s", "make"), 1)
+        self.runner.on(("sudo", "apt-get", "update"), 0, "Чтение списков пакетов… Готово\n")
         host.stage_packages(self.env, Options(), self.runner)
         self.assertEqual(self.runner.calls[-2:], [("sudo", "apt-get", "update"), ("sudo", "apt-get", "install", "-y", "make", "dfu-util")])
         self.assertIn("Устанавливаю: make dfu-util", self.out.getvalue())
         self.assertIn("пакеты готовы", self.out.getvalue())
+        self.assertEqual(self.runner.tee_flags[-2:], [True, True])    # вывод apt - в буфер этапа и журнал
+        self.assertIn("Чтение списков пакетов… Готово", self.out.getvalue())
 
     def test_packages_nothing_missing_and_upgrade(self):
         host.stage_packages(self.env, Options(), self.runner)
@@ -223,6 +226,7 @@ class TestPackagesAndSoftware(Sandbox):
         host.stage_packages(self.env, Options(upgrade=True), self.runner)
         self.assertEqual([c for c in self.runner.calls if c[0] == "sudo"],
                          [("sudo", "apt-get", "update"), ("sudo", "apt-get", "-y", "upgrade")])
+        self.assertEqual(self.runner.tee_flags[-2:], [True, True])
 
     def test_packages_dry_run_prints(self):
         r = FakeRunner(dry_run=True, default_rc=1)             # dpkg -s: ничего не стоит

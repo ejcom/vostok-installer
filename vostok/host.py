@@ -397,14 +397,16 @@ def stage_packages(env: Env, opts: Options, runner: Runner) -> None:
     ui.step("Пакеты")
     missing = [p for p in PACKAGES
                if hardware.run_quiet(["dpkg", "-s", p], runner)[0] != 0]
+    # tee=True: вывод apt попадает в буфер этапа меню (окно итога) и в журнал - иначе ошибка apt
+    # остаётся только на экране; в CLI строки те же (прогресс без полосы, т.к. stdout - канал)
     if opts.upgrade:
-        runner.run(["apt-get", "update"], sudo=True)
-        runner.run(["apt-get", "-y", "upgrade"], sudo=True)
+        runner.run(["apt-get", "update"], sudo=True, tee=True)
+        runner.run(["apt-get", "-y", "upgrade"], sudo=True, tee=True)
     elif missing:
-        runner.run(["apt-get", "update"], sudo=True)
+        runner.run(["apt-get", "update"], sudo=True, tee=True)
     if missing:
         ui.info("Устанавливаю: " + " ".join(missing))
-        runner.run(["apt-get", "install", "-y"] + missing, sudo=True)
+        runner.run(["apt-get", "install", "-y"] + missing, sudo=True, tee=True)
     else:
         ui.info("все нужные пакеты уже установлены")
     ui.ok("пакеты готовы")

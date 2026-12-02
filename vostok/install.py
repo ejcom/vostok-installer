@@ -712,7 +712,7 @@ def stage_button(ctx: InstallContext) -> None:
     if ctx.dry:
         ui.info("[dry-run] %s/install_fluidd_button.sh -y" % d)
         return
-    if ctx.runner.run([str(d / "install_fluidd_button.sh"), "-y"], check=False).returncode != 0:
+    if ctx.runner.run([str(d / "install_fluidd_button.sh"), "-y"], check=False, tee=True).returncode != 0:
         ui.warn("кнопку установить не удалось; позже: %s/install_fluidd_button.sh" % d)
         ctx.finish_rc = 1
 
@@ -726,12 +726,18 @@ def stage_theme(ctx: InstallContext) -> None:
         if ks:
             ui.info("[dry-run] %s/install_klipperscreen_theme.sh -y" % d)
         return
-    if ctx.runner.run([str(d / "install_fluidd_theme.sh"), "-y"], check=False).returncode != 0:
+    # Установщик кнопки перезапускает Moonraker, а слушает порт тот не сразу: тема пишется в его базу,
+    # поэтому ждём готовности (живой прогон 1.11: «тему установить не удалось» через секунду после кнопки)
+    if not wait_moonraker(ctx.updater, tries=30):
+        ui.warn("Moonraker не отвечает: включить тему не получится (systemctl status moonraker)")
+    # обёртки запускаются с tee: их вывод (в т.ч. причина сбоя включения темы) попадает
+    # в буфер этапа меню и в журнал установщика, а не только на экран
+    if ctx.runner.run([str(d / "install_fluidd_theme.sh"), "-y"], check=False, tee=True).returncode != 0:
         ui.warn("тему установить не удалось; позже: %s/install_fluidd_theme.sh" % d)
         ctx.finish_rc = 1
     if ks:
         ui.step("Тема K3D VOSTOK в KlipperScreen")
-        if ctx.runner.run([str(d / "install_klipperscreen_theme.sh"), "-y"], check=False).returncode != 0:
+        if ctx.runner.run([str(d / "install_klipperscreen_theme.sh"), "-y"], check=False, tee=True).returncode != 0:
             ui.warn("тему KlipperScreen установить не удалось; позже: %s/install_klipperscreen_theme.sh" % d)
             ctx.finish_rc = 1
 

@@ -830,6 +830,7 @@ class TestStageConfig(Base):
             t.add(src / "vostok_configuration-main", arcname="vostok_configuration-main")
         c, out, err = self.run_stage(cf.Options(config_source="standard", modules="none"), self.hw(heads="v1.3"))
         self.assertTrue((self.pd / "config" / "printer.cfg").is_file())      # локальный корень
+        self.assertIn("Конфигурация из локального каталога (VOSTOK_CFG_LOCAL): %s" % ROOT, out)
         import shutil
         shutil.rmtree(self.pd / "config")
         (self.pd / "config").mkdir()
@@ -837,6 +838,7 @@ class TestStageConfig(Base):
                               cfg_local="0", cfg_tarball="file://" + str(tarball))
         _, out, _ = capture(c.stage_config)
         self.assertNotIn("локального клона", out)
+        self.assertIn("Конфигурация скачана: file://" + str(tarball), out)   # одна фраза, без «(скачано) (скачано)»
         self.assertEqual((self.pd / "config" / STOCK).read_bytes(), (ROOT / STOCK).read_bytes())
         self.assertTrue((self.pd / "config" / "postprocessing").is_dir())
 
@@ -862,11 +864,14 @@ class TestStageConfig(Base):
     def test_cfg_source_label(self):
         self.assertEqual(cf._cfg_source_label(
             "https://codeload.github.com/dmitry-sorkin/vostok_configuration/tar.gz/refs/heads/main"),
-            "dmitry-sorkin/vostok_configuration (main, скачано)")
+            "dmitry-sorkin/vostok_configuration (main)")
         self.assertEqual(cf._cfg_source_label(
             "https://github.com/ejcom/vostok_configuration/archive/refs/heads/main.tar.gz"),
-            "ejcom/vostok_configuration (main, скачано)")
+            "ejcom/vostok_configuration (main)")
         self.assertEqual(cf._cfg_source_label("file:///tmp/x.tgz"), "file:///tmp/x.tgz")
+        # о скачивании говорит фраза целиком - без «(… скачано) (скачано)» (живой прогон 1.11)
+        self.assertNotIn("скачано", cf._cfg_source_label(
+            "https://codeload.github.com/dmitry-sorkin/vostok_configuration/tar.gz/refs/heads/main"))
 
     def test_tarball_path_traversal_is_skipped(self):
         evil = self.tmp / "evil.tgz"
@@ -948,6 +953,14 @@ def shutil_copy_tree(src, dst):
 # --------------------------------------------------------------------------- модули и пины
 
 class TestModules(Base):
+    def test_eecho_goes_to_log(self):
+        """Строки без цвета (списки конфликтов, проблемы конфига) - не только на экран, но и в журнале:
+        в меню экран закрыт окном вопроса, журнал остаётся единственной записью, что там было."""
+        log = self.tmp / "configure.log"
+        ui.set_options(yes=True, dry_run=False, log_file=log)
+        cf._eecho("  - PA0: [extruder] heater_pin; [heater_generic chamber_heater] heater_pin")
+        self.assertIn("PA0: [extruder] heater_pin", log.read_text(encoding="utf-8"))
+
     def test_module_wanted(self):
         c = self.configurator(cf.Options(modules="all"))
         self.assertTrue(c.module_wanted("chamber_heater", "L", "chamber_heater.cfg"))

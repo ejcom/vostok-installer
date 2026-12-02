@@ -4,6 +4,17 @@
 
 The current version is stored in the `VERSION` file (`-V`/`--version` in every script). Description: [README.en.md](README.en.md).
 
+## 1.12 — 2026-12-02
+
+Menu questions come with the stage context; apt and script output lands in the result and the log.
+
+- Question windows in the menu now show their context. A window is drawn over the screen and hides the stage output while it is open, so «Continue with this plan?» and «Всё равно подключить chamber_heater.cfg?» had to be answered blind — neither the install plan nor the list of conflicting pins was visible (clean run of 2026-12-02: a module with conflicts got enabled and Klipper did not start). Now every stage window carries the stage title, and a yes/no question shows the last 5 lines of the stage output underneath; on a low terminal the tail shrinks and the question stays.
+- Before the questions that rely on what was printed above (the install plan, enabling a module with conflicting pins, choosing another electronics file, the update plan and "accept the branch upstream"), a scrollable window «Stage output before the question» opens first: the latest lines on top, the whole output below. `Esc` or `Tab` → `Enter` closes it and the question itself follows. Selection menus and DFU pauses only get the stage title — their texts are self-contained.
+- The output of `apt-get` and of the button and theme scripts (`install_*.sh`) lands in the tail of the result window and in the stage log: it used to go to the screen only, so the reason behind "failed to install the theme" stayed unknown. CLI side effect: apt progress is printed as lines, without the bar (stdout is a pipe).
+- The Fluidd theme failed to activate right after the button installer: that one restarts Moonraker, and Moonraker starts listening a second or two later. The installer now waits for Moonraker before the theme script, and the script itself retries its requests (3 attempts, 2 s apart).
+- The pin-conflict and config-problem lists (uncolored lines) are written to the stage log as well.
+- The configuration download message is now “Конфигурация скачана: dmitry-sorkin/vostok_configuration (main)” (it used to duplicate: “(main, скачано) (скачано)”).
+
 ## 1.11 — 2026-12-02
 
 ALPS flashing in one DFU session and protection against dfu-util hangs.

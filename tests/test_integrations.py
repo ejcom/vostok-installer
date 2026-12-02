@@ -64,16 +64,23 @@ class FakeRunner:
 
 
 class FakeMoonraker:
-    """Заглушка http_request: база данных Moonraker в памяти."""
+    """Заглушка http_request: база данных Moonraker в памяти.
+
+    fail[метод] - сколько ближайших запросов этого метода останутся без ответа (None), как при
+    ещё не поднявшемся после рестарта Moonraker; ответившие запросы списываются."""
 
     def __init__(self, theme=None, alive=True):
         self.theme = theme
         self.alive = alive
         self.log = []
+        self.fail = {"GET": 0, "POST": 0}
 
     def __call__(self, method, url, data=None, timeout=5):
         self.log.append((method, url))
         if not self.alive:
+            return None
+        if self.fail.get(method, 0) > 0:
+            self.fail[method] -= 1
             return None
         if url.endswith("/server/info"):
             return b"{}"
@@ -145,6 +152,9 @@ class FluiddThemeTest(Base):
         self.fd.mkdir()
         self.cfg = self.write("fluidd/config.json", '{"x": 1, "themePresets": [{"name": "other"}]}')
         self.moon = FakeMoonraker()
+        sleeper = mock.patch.object(ig.time, "sleep")         # повторы к Moonraker не ждут по-настоящему
+        sleeper.start()
+        self.addCleanup(sleeper.stop)
 
     def theme(self, **kw):
         o = ig.FluiddThemeOptions(printer_data=str(self.pd), fluidd_dir=str(self.fd),
@@ -256,9 +266,24 @@ class FluiddThemeTest(Base):
             def __call__(s, method, url, data=None, timeout=5):
                 return None if method == "POST" else FakeMoonraker.__call__(s, method, url, data, timeout)
         self.moon = Flaky()
-        with self.assertRaises(VostokError) as e:
-            self.call(self.theme().run)
+        with mock.patch.object(ig.time, "sleep") as sleep:
+            with self.assertRaises(VostokError) as e:
+                self.call(self.theme().run)
         self.assertEqual(str(e.exception), "не удалось записать тему в базу Moonraker")
+        self.assertEqual(sleep.call_count, ig.MOON_TRIES - 1)       # повторы не бесконечны
+
+    def test_moonraker_starting_up_is_retried(self):
+        """Живой прогон 1.11: установщик кнопки перезапустил Moonraker, скрипт темы отработал раньше,
+        чем тот начал слушать порт. Разовые отказы не ошибка - запрос повторяется."""
+        self.moon.fail["GET"] = 2          # checks(): /server/info
+        self.moon.fail["POST"] = 1         # включение темы
+        with mock.patch.object(ig.time, "sleep") as sleep:
+            rc, out, _ = self.call(self.theme().run)
+        self.assertEqual(rc, 0)
+        self.assertIn("тема включена", out)
+        self.assertEqual(self.moon.theme["color"], "#009B98")
+        self.assertEqual(len([m for m, _ in self.moon.log if m == "POST"]), 2)
+        self.assertEqual(sleep.call_count, 3)
 
     def test_root_refused(self):
         with mock.patch("os.geteuid", return_value=0):
