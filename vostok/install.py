@@ -17,7 +17,7 @@ from typing import List, Optional, Sequence
 
 from . import VostokError, cfgfile, flashing, hardware, ui, update
 from . import configurator as cf
-from .boards import Registry, registry as default_registry
+from .boards import BoardError, Registry, registry as default_registry
 from .configurator import TODO_MARK, Configurator, Hardware, HardwareDetector, installer_version
 from .flashing import (Flasher, WAY_DFU, WAY_KAT, alps_title, flash_with_retry, main_dfu_mode_text,
                        main_dfu_short, make_alps_job, make_head_dfu_job, make_head_katapult_job,
@@ -98,10 +98,17 @@ def _echo(text: str) -> None:
 # ------------------------------------------------------------------ аргументы
 
 def print_boards(reg: Registry) -> None:
-    """Таблица плат реестра для --list-boards."""
+    """Таблица плат реестра для --list-boards.
+
+    Файл с ошибкой (например, из чужого PR) не прерывает вывод: вместо строки таблицы печатается
+    причина; из списков выбора такая плата и так исчезает (Registry._try)."""
     _echo("%-20s %-12s %-4s %-3s  %s" % ("id", "chip", "can", "ok", "название [роль] (алиасы)"))
     for bid in reg.list():
-        b = reg.get(bid)
+        try:
+            b = reg.get(bid)
+        except BoardError as e:
+            _echo("%-20s ОШИБКА: %s" % (bid, str(e)))
+            continue
         al = b.field("ALIASES")
         _echo("%-20s %-12s %-4s %-3s  %s [%s]%s" % (bid, b.field("CHIP"), "bus" if reg.has_bridge(bid) else "-",
                                                     b.field("VERIFIED"), b.field("LABEL"), b.field("ROLE"),

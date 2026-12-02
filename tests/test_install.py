@@ -118,6 +118,20 @@ class TestParseArgs(Base):
             "Переменные окружения: PRINTER_DATA, KLIPPER_DIR, KATAPULT_DIR, KIAUH_DIR, KS_DIR, CAN_IFACE (can0).\n"))
 
 
+class TestPrintBoards(Base):
+    def test_broken_board_printed_not_fatal(self):
+        """Битый .board (например, из чужого PR) не прерывает --list-boards: строка с причиной."""
+        bdir = self.tmp / "boards"
+        bdir.mkdir()
+        shutil.copy(INSTALLER / "boards" / "alps.board", bdir / "alps.board")
+        (bdir / "broken.board").write_text('LABEL="Битая"\n', encoding="utf-8")
+        install.print_boards(Registry(bdir))
+        text = self.out.getvalue()
+        self.assertIn("[alps]", text)                       # исправная плата на месте
+        self.assertIn("ОШИБКА: boards:", text)
+        self.assertIn("broken", text)
+
+
 class TestChooseHeadsFlash(Base):
     def test_variants(self):
         c = self.ctx(heads="none")

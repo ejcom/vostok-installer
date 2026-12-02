@@ -104,8 +104,9 @@ class Base(unittest.TestCase):
     def detector(self, opts=None, runner=None, **envkw):
         return cf.HardwareDetector(opts or cf.Options(), self.env(**envkw), REG, runner or FakeRunner())
 
-    def configurator(self, opts=None, hw=None, runner=None, **envkw):
-        return cf.Configurator(opts or cf.Options(), self.env(**envkw), REG, hw or self.hw(), runner or FakeRunner())
+    def configurator(self, opts=None, hw=None, runner=None, reg=None, **envkw):
+        return cf.Configurator(opts or cf.Options(), self.env(**envkw), reg or REG,
+                               hw or self.hw(), runner or FakeRunner())
 
 
 class TestRank(Base):
@@ -234,6 +235,18 @@ class TestMainBoard(Base):
                                            "Mellow FLY Super8 Pro H723 (fly-super8-pro-h723)", "BTT Kraken v1.0/v1.1 (kraken)",
                                            "BTT Octopus Max EZ v1.0 (octopus-max-ez)", "Fysetc Spider v3.0 H723 (spider-v3-h723)"])
         self.assertEqual(out, "")      # вопрос был - подсказки «выбрана …» нет
+
+    def test_empty_boards_dir_readable_error(self):
+        """Пустой каталог плат (опечатка в BOARDS_DIR): понятная ошибка, а не IndexError."""
+        empty = self.tmp / "boards-empty"
+        empty.mkdir()
+        reg = Registry(empty)
+        det = cf.HardwareDetector(cf.Options(), self.env(), reg, FakeRunner())
+        res, _, _ = capture(det.detect_main_board, cf.Hardware(reg))
+        self.assertIsInstance(res, VostokError)
+        self.assertIn("нет ни одной платы", str(res))
+        self.assertIn(str(empty), str(res))
+        self.assertIn("BOARDS_DIR", str(res))
 
     def test_only_detect_without_tty(self):
         ui.opts.yes = False
@@ -649,9 +662,9 @@ def tree(root):
 
 
 class TestStageConfig(Base):
-    def run_stage(self, opts, hw=None, mcu=None, dry=False):
+    def run_stage(self, opts, hw=None, mcu=None, dry=False, reg=None):
         ui.opts.dry_run = dry
-        c = self.configurator(opts, hw)
+        c = self.configurator(opts, hw, reg=reg)
         if mcu:
             c.mcu = mcu
         res, out, err = capture(c.stage_config)
@@ -821,6 +834,26 @@ class TestStageConfig(Base):
         self.assertIn("Эталонного конфига нет: пины моторов и драйверов возьму из пресета платы BTT Manta M8P v2.0", out)
         self.assertIn("подставлено пинов по разъёмам BTT Manta M8P v2.0 (пресет, плата не проверена на железе):", out)
         self.assertIn("electronics_manta_m8p_v2.0_7x2209.cfg", os.listdir(self.pd / "config"))
+
+    def test_generate_naming_when_cfg_equals_chip(self):
+        """Своя плата из PR, у которой CFG равен чипу: генерация работает, имя файла по id с «_»,
+        а не ошибка «нужны --board-name и --board-file». Имена легаси-плат Octopus Pro не меняются."""
+        bdir = self.tmp / "boards"
+        bdir.mkdir()
+        text = (INSTALLER / "boards" / "fly-super8-pro-h723.board").read_text(encoding="utf-8")
+        (bdir / "my-board-h723.board").write_text(
+            text.replace('CFG="fly-super8-pro-h723"', 'CFG="stm32h723xx"'), encoding="utf-8")
+        reg = Registry(bdir)
+        hw = cf.Hardware(reg, main_board="my-board-h723", heads="none", alps_count=0, mode="usb")
+        hw.set_head_names()
+        c, out, err = self.run_stage(cf.Options(config_source="generate", drivers="all=2209", modules="none"),
+                                     hw, reg=reg)
+        self.assertIn("Эталонного конфига нет: пины моторов и драйверов останутся пустыми", out)
+        self.assertIn("конфиг электроники сгенерирован: electronics_my_board_h723_7x2209.cfg", out)
+        self.assertIn("electronics_my_board_h723_7x2209.cfg", os.listdir(self.pd / "config"))
+        # легаси-плата (CFG == чип, известна board_naming) генерируется со старым именем
+        c2, out2, _ = self.run_stage(cf.Options(config_source="generate", drivers="all=2209", modules="none"))
+        self.assertIn("конфиг электроники сгенерирован: electronics_octopus_pro_v1.1_h723_7x2209.cfg", out2)
 
     def test_download_path(self):
         src = self.tmp / "arch"

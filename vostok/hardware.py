@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import List, Optional, Sequence, Tuple
 
 from . import can_uuid as can_uuid_mod, ui
+from .boards import BoardError
 from .system import Runner, with_timeout
 
 DFU_PROBE_TIMEOUT = 30    # секунд на запросы состояния dfu-util -l (плата может не отвечать)
@@ -153,13 +154,17 @@ _FAMILY_NAMES = {"f0": "STM32F0", "f4": "STM32F4", "h7": "STM32H7", "g": "STM32G
 
 
 def family_name(reg, fam: str) -> str:
-    """Семейство -> «STM32xx (платы семейства из реестра)»; неизвестное - «не определён»."""
+    """Семейство -> «STM32xx (платы семейства из реестра)»; неизвестное - «не определён».
+    Неразбираемый файл платы пропускается: ожидание DFU не должно падать из-за одного битого .board."""
     name = _FAMILY_NAMES.get(fam)
     if not name:
         return "не определён"
     labels = []
     for bid in reg.list():
-        b = reg.get(bid)
+        try:
+            b = reg.get(bid)
+        except BoardError:
+            continue
         if b.field("FAMILY") == fam:
             labels.append(b.field("LABEL"))
     return name + (" (%s)" % " / ".join(labels) if labels else "")

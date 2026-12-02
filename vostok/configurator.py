@@ -337,6 +337,9 @@ class HardwareDetector:
         cands = self.main_candidates()
         prev = self.prev_main_board()
         ids = list(cands) or self.reg.list("main")
+        if not ids:
+            raise VostokError("в каталоге плат нет ни одной платы .board: %s (проверьте BOARDS_DIR)"
+                              % self.reg.boards_dir)
         default = ids[0]
         if not cands:
             default = self.reg.resolve("h723") or default
@@ -777,16 +780,15 @@ class Configurator:
                 self.ref_cfg, self.ref_kind = stock, "stock"
 
     def _gen_naming(self) -> Tuple[str, str]:
-        """(название платы, часть имени файла) для генератора: старые имена (CFG == чип) - из electronics,
-        остальные - название платы и её id с «_»."""
+        """(название платы, часть имени файла) для генератора: у легаси-плат (CFG == чип, Octopus Pro) -
+        имена из electronics, у остальных - название платы и её id с «_» (в том числе у своей платы
+        из PR, у которой CFG равен чипу)."""
         b = self.hw.board
         if b.cfg == b.chip:
             alias = b.alias_list[0] if b.alias_list else ""
             name, fname = board_naming(self.reg, alias)
-            if not name:
-                _eecho("для платы %r нужны --board-name и --board-file" % alias)
-                raise VostokError("не удалось сгенерировать конфиг электроники")
-            return name, fname
+            if name:
+                return name, fname
         return b.label, self.hw.main_board.replace("-", "_")
 
     def gen_custom_electronics(self, root: Path, outdir: Path) -> str:

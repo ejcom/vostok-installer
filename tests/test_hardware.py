@@ -2,6 +2,7 @@
 import contextlib
 import io
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -95,6 +96,16 @@ class TestProbes(Base):
         self.assertIn("Octopus Pro v1.1 H723", hardware.family_name(REG, "h7"))
         self.assertEqual([hardware.uid_addr(f) for f in ("f0", "f4", "h7", "g", "x")],
                          ["0x1FFFF7AC", "0x1FFF7A10", "0x1FF1E800", "0x1FFF7590", ""])
+
+    def test_family_name_skips_broken_board_file(self):
+        """Битый .board в каталоге не должен ронять ожидание DFU (family_name): плата пропускается."""
+        bdir = self.tmp / "boards"
+        bdir.mkdir()
+        shutil.copy(INSTALLER / "boards" / "h36-v2.board", bdir / "h36-v2.board")
+        (bdir / "broken.board").write_text('LABEL="Битая"\n', encoding="utf-8")
+        name = hardware.family_name(Registry(bdir), "g")
+        self.assertTrue(name.startswith("STM32G0/G4 ("))
+        self.assertIn("Fysetc H36 v2", name)
 
     def test_show_usb_state(self):
         r = FakeRunner({("lsusb", "-d", "0483:df11"): (0, "x\n"), ("lsusb", "-d", "1d50:606f"): (0, "Bus"),
