@@ -50,12 +50,13 @@ class Runner:
     def run(self, cmd: Cmd, *, sudo: bool = False, check: bool = True, capture: bool = False,
             tee: bool = False, env: Optional[Mapping[str, str]] = None, cwd: Optional[str] = None,
             timeout: Optional[float] = None, quiet: bool = False, stdout_file=None, append: bool = False,
-            readonly: bool = False) -> "subprocess.CompletedProcess[str]":
+            readonly: bool = False, stdin_devnull: bool = False) -> "subprocess.CompletedProcess[str]":
         """Выполнить команду. Dry-run: печатает ``[dry-run] <команда>`` и возвращает код 0 (stdout пустой);
         иначе пишет в журнал ``$ <команда>``. sudo - добавить ``sudo`` в начало. capture - собрать stdout
         в результат (text; stderr остаётся на экране, как у ``$(...)``). tee - выводить на экран (stdout+stderr)
         и дописывать вывод в журнал; вместе с capture вывод попадает и в результат. check - при коде != 0
-        CommandError. env дополняет окружение процесса.
+        CommandError. env дополняет окружение процесса. stdin_devnull - stdin потомка в /dev/null
+        (внешние скрипты, которые при tty-stdin задают свои вопросы: install.sh autopa).
 
         quiet - stderr в /dev/null (``2>/dev/null``), в журнал строка команды не пишется.
         stdout_file - stdout и stderr команды в файл (``>файл 2>&1``; append - дописывать); нет программы -
@@ -79,13 +80,14 @@ class Runner:
             penv.update(env)
         try:
             if tee:
-                cp = self._run_tee(argv, penv, cwd, timeout)
+                cp = self._run_tee(argv, penv, cwd, timeout, stdin_devnull)
             elif stdout_file is not None:
                 os.makedirs(os.path.dirname(os.path.abspath(str(stdout_file))), exist_ok=True)
                 with open(stdout_file, "ab" if append else "wb") as f:
                     try:
                         rc = subprocess.run(argv, env=penv, cwd=cwd, timeout=timeout, stdout=f,
-                                            stderr=subprocess.STDOUT).returncode
+                                            stderr=subprocess.STDOUT,
+                                            stdin=subprocess.DEVNULL if stdin_devnull else None).returncode
                     except subprocess.TimeoutExpired:
                         rc = TIMEOUT_RC
                     except OSError as e:
@@ -96,7 +98,8 @@ class Runner:
                 try:
                     cp = subprocess.run(argv, env=penv, cwd=cwd, timeout=timeout, universal_newlines=True,
                                         stdout=subprocess.PIPE if capture else None,
-                                        stderr=subprocess.DEVNULL if quiet else None)
+                                        stderr=subprocess.DEVNULL if quiet else None,
+                                        stdin=subprocess.DEVNULL if stdin_devnull else None)
                 except subprocess.TimeoutExpired:
                     ui.log("превышено время ожидания (%s с): %s" % (timeout, text))
                     cp = subprocess.CompletedProcess(argv, TIMEOUT_RC, "", "")
@@ -107,7 +110,7 @@ class Runner:
         return cp
 
     @staticmethod
-    def _run_tee(argv, penv, cwd, timeout) -> "subprocess.CompletedProcess[str]":
+    def _run_tee(argv, penv, cwd, timeout, stdin_devnull: bool = False) -> "subprocess.CompletedProcess[str]":
         """Вывод команды на экран и в журнал. Чтение - в отдельном потоке, ожидание - с пределом
         timeout: сейчас цикл чтения кончается только по EOF, и потомок, чей внук держит stdout
         (сирота после сбоя группы), вечно оставал бы возврат. Долгие команды оборачивать в
@@ -115,7 +118,8 @@ class Runner:
         Исключение в главном потоке (например Ctrl+C): TERM потомку (sudo релеит его в группу,
         python не может послать сигнал root-процессам напрямую) и проброс."""
         proc = subprocess.Popen(argv, env=penv, cwd=cwd, universal_newlines=True,
-                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                stdin=subprocess.DEVNULL if stdin_devnull else None)
         lines: List[str] = []
 
         def pump() -> None:

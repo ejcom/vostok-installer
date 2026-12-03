@@ -63,6 +63,110 @@ $ configure_vostok.sh --no-such-option
 репозитория автора dmitry-sorkin/vostok_configuration, main; auto и 0 - то же самое,
 ПУТЬ - взять конфигурацию из своего каталога).
 ОШИБКА: неизвестная опция: --no-such-option
+@@@@ CASE help/install_alps_display
+$ install_alps_display.sh --help
+# rc=0
+Использование: install_alps_display.sh [опции]
+
+Показания датчиков ALPS (вес в граммах) в строке статуса Fluidd и KlipperScreen:
+файл alps_display.cfg (шаблон установщика, [load_cell alps_t0/alps_t1] и макросы
+ALPS_TARE/ALPS_READ/ALPS_WATCH_*) записывается в config и подключается в printer.cfg.
+Датчики определяются по printer.cfg: [mcu alps], [mcu alps_t1] (serial ...stm32f072xb...).
+Несовместимо с зондом [load_cell_probe] на тех же датчиках (проверяется перед записью).
+
+  --printer-data DIR  каталог printer_data (по умолчанию ~/printer_data)
+  --moonraker-url URL адрес Moonraker (по умолчанию http://localhost:7125)
+  --force             перезаписать чужой alps_display.cfg
+  --uninstall         закомментировать [include alps_display.cfg] и удалить наш файл
+  --dry-run           ничего не менять, только показать план
+  -y, --yes           не задавать вопросов
+  -V, --version       показать версию установщика
+  -h, --help          эта справка
+
+Переменные окружения: PRINTER_DATA, MOONRAKER_URL.
+$ install_alps_display.sh -V
+# rc=0
+VOSTOK installer 1.3a
+$ install_alps_display.sh --no-such-option
+# rc=1
+Использование: install_alps_display.sh [опции]
+
+Показания датчиков ALPS (вес в граммах) в строке статуса Fluidd и KlipperScreen:
+файл alps_display.cfg (шаблон установщика, [load_cell alps_t0/alps_t1] и макросы
+ALPS_TARE/ALPS_READ/ALPS_WATCH_*) записывается в config и подключается в printer.cfg.
+Датчики определяются по printer.cfg: [mcu alps], [mcu alps_t1] (serial ...stm32f072xb...).
+Несовместимо с зондом [load_cell_probe] на тех же датчиках (проверяется перед записью).
+
+  --printer-data DIR  каталог printer_data (по умолчанию ~/printer_data)
+  --moonraker-url URL адрес Moonraker (по умолчанию http://localhost:7125)
+  --force             перезаписать чужой alps_display.cfg
+  --uninstall         закомментировать [include alps_display.cfg] и удалить наш файл
+  --dry-run           ничего не менять, только показать план
+  -y, --yes           не задавать вопросов
+  -V, --version       показать версию установщика
+  -h, --help          эта справка
+
+Переменные окружения: PRINTER_DATA, MOONRAKER_URL.
+ОШИБКА: неизвестная опция: --no-such-option
+@@@@ CASE help/install_autopa
+$ install_autopa.sh --help
+# rc=0
+Использование: install_autopa.sh [опции]
+
+AutoPA — автоматическая калибровка Pressure Advance по тензодатчику ALPS
+(https://github.com/G0BL1N/autopa — сторонний компонент, experimental, AGPL-3.0).
+Скрипт клонирует репозиторий в ~/autopa, запускает его install.sh (симлинк extra Klipper,
+numpy в klippy-env, веб-интерфейс http://<адрес принтера>/autopa/ в nginx, [update_manager
+autopa] в moonraker.conf), добавляет секцию [autopa] в printer.cfg и перезапускает Klipper.
+Нужен [load_cell] или [load_cell_probe] в конфигурации.
+
+  --printer-data DIR  каталог printer_data (по умолчанию ~/printer_data)
+  --klipper-dir DIR   каталог Klipper (по умолчанию ~/klipper)
+  --klippy-env DIR    окружение klippy, туда ставится numpy (по умолчанию ~/klippy-env)
+  --autopa-dir DIR    каталог для клона autopa (по умолчанию ~/autopa, переменная AUTOPA_DIR)
+  --moonraker-url URL адрес Moonraker (по умолчанию http://localhost:7125)
+  --no-nginx          не настраивать веб-интерфейс (передаётся install.sh как --no-nginx)
+  --no-update-manager не регистрировать обновление autopa в Moonraker (install.sh: --no-moonraker)
+  --no-config         не добавлять секцию [autopa] в printer.cfg и не перезапускать Klipper
+  --force             пересоздать каталог autopa, если он занят не git-клоном
+  --uninstall         убрать секцию, симлинк и marker-блоки из moonraker.conf и nginx
+  --dry-run           ничего не менять, только показать план
+  -y, --yes           не задавать вопросов
+  -V, --version       показать версию установщика
+  -h, --help          эта справка
+
+Переменные окружения: PRINTER_DATA, KLIPPER_DIR, KLIPPY_ENV, AUTOPA_DIR, AUTOPA_REPO_URL, MOONRAKER_URL.
+$ install_autopa.sh -V
+# rc=0
+VOSTOK installer 1.3a
+$ install_autopa.sh --no-such-option
+# rc=1
+Использование: install_autopa.sh [опции]
+
+AutoPA — автоматическая калибровка Pressure Advance по тензодатчику ALPS
+(https://github.com/G0BL1N/autopa — сторонний компонент, experimental, AGPL-3.0).
+Скрипт клонирует репозиторий в ~/autopa, запускает его install.sh (симлинк extra Klipper,
+numpy в klippy-env, веб-интерфейс http://<адрес принтера>/autopa/ в nginx, [update_manager
+autopa] в moonraker.conf), добавляет секцию [autopa] в printer.cfg и перезапускает Klipper.
+Нужен [load_cell] или [load_cell_probe] в конфигурации.
+
+  --printer-data DIR  каталог printer_data (по умолчанию ~/printer_data)
+  --klipper-dir DIR   каталог Klipper (по умолчанию ~/klipper)
+  --klippy-env DIR    окружение klippy, туда ставится numpy (по умолчанию ~/klippy-env)
+  --autopa-dir DIR    каталог для клона autopa (по умолчанию ~/autopa, переменная AUTOPA_DIR)
+  --moonraker-url URL адрес Moonraker (по умолчанию http://localhost:7125)
+  --no-nginx          не настраивать веб-интерфейс (передаётся install.sh как --no-nginx)
+  --no-update-manager не регистрировать обновление autopa в Moonraker (install.sh: --no-moonraker)
+  --no-config         не добавлять секцию [autopa] в printer.cfg и не перезапускать Klipper
+  --force             пересоздать каталог autopa, если он занят не git-клоном
+  --uninstall         убрать секцию, симлинк и marker-блоки из moonraker.conf и nginx
+  --dry-run           ничего не менять, только показать план
+  -y, --yes           не задавать вопросов
+  -V, --version       показать версию установщика
+  -h, --help          эта справка
+
+Переменные окружения: PRINTER_DATA, KLIPPER_DIR, KLIPPY_ENV, AUTOPA_DIR, AUTOPA_REPO_URL, MOONRAKER_URL.
+ОШИБКА: неизвестная опция: --no-such-option
 @@@@ CASE help/install_fluidd_button
 $ install_fluidd_button.sh --help
 # rc=0

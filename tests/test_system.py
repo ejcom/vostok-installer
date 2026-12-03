@@ -2,6 +2,7 @@
 import contextlib
 import io
 import os
+import subprocess
 import sys
 import tempfile
 import time
@@ -292,6 +293,30 @@ class SystemTest(unittest.TestCase):
             marker = self.dir / "m"
             self.out(d.run, ["touch", str(marker)], stdout_file=self.dir / "x.log")
             self.assertFalse(marker.exists() or (self.dir / "x.log").exists())
+
+    def test_stdin_devnull(self):
+        """stdin_devnull: stdin потомка в /dev/null во всех трёх ветках запуска (внешний install.sh
+        autopa при tty-stdin задаёт свои вопросы read -p)."""
+        r = system.Runner(dry_run=False)
+        with mock.patch.object(system.subprocess, "run", return_value=subprocess.CompletedProcess([], 0)) as m:
+            r.run(["true"])
+            self.assertIsNone(m.call_args.kwargs.get("stdin"))
+            r.run(["true"], stdin_devnull=True)
+            self.assertEqual(m.call_args.kwargs.get("stdin"), subprocess.DEVNULL)
+            r.run(["true"], stdin_devnull=True, stdout_file=self.dir / "o.log")
+            self.assertEqual(m.call_args.kwargs.get("stdin"), subprocess.DEVNULL)
+        with mock.patch.object(system.subprocess, "Popen", return_value=self._fake_proc()) as mp:
+            r.run(["true"], tee=True)
+            self.assertIsNone(mp.call_args.kwargs.get("stdin"))
+            r.run(["true"], tee=True, stdin_devnull=True)
+            self.assertEqual(mp.call_args.kwargs.get("stdin"), subprocess.DEVNULL)
+
+    @staticmethod
+    def _fake_proc():
+        proc = mock.Mock()
+        proc.stdout = io.StringIO()
+        proc.wait.return_value = 0
+        return proc
 
 
 if __name__ == "__main__":

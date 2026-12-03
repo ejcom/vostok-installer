@@ -283,8 +283,42 @@ class PinConflictsTest(Base):
         self.assertIn("CONFLICT\tT0CB:PB9\t", out)
         self.assertIn("CONFLICT\tmcu:PA9\t[stepper motor_x] step_pin; [fan] step_pin", out)
 
+    def test_pin_conflicts_in_same_as_file(self):
+        d = self.root / "t3"
+        d.mkdir()
+        (d / "printer.cfg").write_text(self.BAD, encoding="utf-8")
+        (d / "extra.cfg").write_text(self.EXTRA, encoding="utf-8")
+        self.assertEqual(lines(cfgfile.pin_conflicts_in([cfgfile.read_with_includes(d / "printer.cfg")])),
+                         self.check(d))
+
+    def test_module_conflicts_whatif(self):
+        """«Что-if» для alps_display.cfg: конфликт [load_cell_probe] ( electronics) с [load_cell] модуля
+        по cs_pin/data_ready_pin; одинаковая именованная секция [static_pwm_clock alps_clk] в двух
+        файлах не считается (strict=False у Klipper сливает её молча)."""
+        probe = ("[mcu alps]\nserial: /dev/serial/by-id/x\n\n"
+                 "[static_pwm_clock alps_clk]\npin: alps:PA3\nfrequency: 8000000\n\n"
+                 "[load_cell_probe]\nsensor_type: ads131m02\ncs_pin: alps:PA15\nspi_bus: spi1_PB4_PB5_PB3\n"
+                 "data_ready_pin: alps:PB6\ngain: 128\nadc_channel: 0\npwm_clock: static_pwm_clock alps_clk\n"
+                 "counts_per_gram: 138\n")
+        display = ("[static_pwm_clock alps_clk]\npin: alps:PA3\nfrequency: 8000000\n\n"
+                   "[load_cell alps_t0]\nsensor_type: ads131m02\ncs_pin: alps:PA15\nspi_bus: spi1_PB4_PB5_PB3\n"
+                   "data_ready_pin: alps:PB6\ngain: 128\nadc_channel: 0\npwm_clock: static_pwm_clock alps_clk\n"
+                   "counts_per_gram: 138\n")
+        d = self.root / "whatif"
+        d.mkdir()
+        (d / "printer.cfg").write_text("[include electronics_x.cfg]\n", encoding="utf-8")
+        (d / "electronics_x.cfg").write_text(probe, encoding="utf-8")
+        res = cfgfile.module_conflicts(d / "printer.cfg", "alps_display.cfg", display)
+        self.assertEqual(lines(res),
+                         "CONFLICT\talps:PA15\t[load_cell_probe] cs_pin; [load_cell alps_t0] cs_pin\n"
+                         "CONFLICT\talps:PB6\t[load_cell_probe] data_ready_pin; [load_cell alps_t0] data_ready_pin\n")
+        # без зонда конфликтов нет
+        (d / "electronics_x.cfg").write_text("[mcu alps]\nserial: /dev/x\n", encoding="utf-8")
+        self.assertEqual(cfgfile.module_conflicts(d / "printer.cfg", "alps_display.cfg", display), [])
+
     def test_missing_file(self):
         self.assertEqual(cfgfile.pin_conflicts(self.root / "nothing.cfg"), [])
+        self.assertEqual(cfgfile.module_conflicts(self.root / "nothing.cfg", "x.cfg", "[x]\npin: PA1\n"), [])
 
     def test_user_configs(self):
         # все пользовательские electronics из фикстуры разбираются без ошибок
@@ -293,6 +327,102 @@ class PinConflictsTest(Base):
             d.mkdir()
             shutil.copy(str(f), str(d / "printer.cfg"))
             self.check(d)
+
+
+class SectionHelpersTest(Base):
+    """add_section/remove_section/section_state/module_remove_include - правки секций printer.cfg."""
+
+    SAVE = ("\n#*# <---------------------- SAVE_CONFIG ---------------------->\n"
+            "#*# DO NOT EDIT THIS BLOCK OR BELOW.\n")
+    COMMENT = "# AutoPA — калибровка PA по тензодатчику"
+
+    def write(self, text, name="printer.cfg"):
+        p = self.root / name
+        p.write_text(text, encoding="utf-8")
+        return p
+
+    def test_add_section_before_save_config(self):
+        p = self.write("[include printer_base.cfg]\n\n[printer]\nkinematics: x\n" + self.SAVE)
+        before = p.read_text(encoding="utf-8")
+        cfgfile.add_section(p, "autopa", body="foo: 1", comment=self.COMMENT, backup=False)
+        self.assertEqual(p.read_text(encoding="utf-8"),
+                         "[include printer_base.cfg]\n\n[printer]\nkinematics: x\n\n" + self.COMMENT + "\n"
+                         "[autopa]\nfoo: 1\n\n" + self.SAVE.lstrip("\n"))
+        self.assertEqual(before.count("[autopa]"), 0)
+        self.assertEqual(cfgfile.section_state(p, "autopa"), "active")
+
+    def test_add_section_to_end(self):
+        p = self.write("[printer]\nx: 1\n")
+        cfgfile.add_section(p, "autopa", comment=self.COMMENT, backup=False)
+        self.assertEqual(p.read_text(encoding="utf-8"), "[printer]\nx: 1\n\n" + self.COMMENT + "\n[autopa]\n")
+        # тело пустое: только комментарий и заголовок
+        p2 = self.write("[printer]\nx: 1")
+        cfgfile.add_section(p2, "autopa", backup=False)
+        self.assertEqual(p2.read_text(encoding="utf-8"), "[printer]\nx: 1\n\n[autopa]\n")
+
+    def test_add_section_backup(self):
+        p = self.write("[printer]\nx: 1\n")
+        cfgfile.add_section(p, "autopa", body="x: 1")
+        baks = list(p.parent.glob("printer.cfg.bak-*"))
+        self.assertEqual(len(baks), 1)
+        self.assertEqual(baks[0].read_text(encoding="utf-8"), "[printer]\nx: 1\n")
+
+    def test_section_states(self):
+        p = self.write("[include electronics_x.cfg]\n[load_cell alps_t0]\ncs_pin: alps:PA15\n")
+        (self.root / "electronics_x.cfg").write_text(
+            "#[load_cell alps_t1]\ncs_pin: alps_t1:PA15\n\n[load_cell_probe]\ncs_pin: alps:PA15\n",
+            encoding="utf-8")
+        self.assertEqual(cfgfile.section_state(p, "load_cell alps_t0"), "active")
+        self.assertEqual(cfgfile.section_state(p, "load_cell alps_t1"), "commented")
+        self.assertEqual(cfgfile.section_state(p, "autopa"), "none")
+        # активная в include тоже видна; активная приоритетнее закомментированной в другом файле
+        self.assertEqual(cfgfile.section_state(p, "load_cell_probe"), "active")
+        p.write_text("#[load_cell alps_t0]\n", encoding="utf-8")
+        self.assertEqual(cfgfile.section_state(p, "load_cell alps_t0"), "commented")
+        self.assertEqual(cfgfile.section_state(self.root / "nosuch.cfg", "autopa"), "none")
+
+    def test_remove_section_ours(self):
+        p = self.write("[printer]\nx: 1\n\n" + self.COMMENT + "\n[autopa]\nfoo: 1\n\n[next]\ny: 2\n")
+        self.assertTrue(cfgfile.remove_section(p, "autopa", comment=self.COMMENT, backup=False))
+        self.assertEqual(p.read_text(encoding="utf-8"), "[printer]\nx: 1\n\n[next]\ny: 2\n")
+        self.assertEqual(cfgfile.section_state(p, "autopa"), "none")
+
+    def test_remove_section_foreign_not_touched(self):
+        p = self.write("[autopa]\nfoo: 1\n\n[next]\ny: 2\n")
+        self.assertFalse(cfgfile.remove_section(p, "autopa", comment=self.COMMENT, backup=False))
+        self.assertEqual(p.read_text(encoding="utf-8"), "[autopa]\nfoo: 1\n\n[next]\ny: 2\n")
+        # без comment - убирается независимо от окружения
+        self.assertTrue(cfgfile.remove_section(p, "autopa", backup=False))
+        self.assertEqual(p.read_text(encoding="utf-8"), "[next]\ny: 2\n")
+        # нет секции
+        self.assertFalse(cfgfile.remove_section(p, "autopa", backup=False))
+        # чужая с другим телом под нашим комментарием всё равно удаляется (имя и комментарий наши)
+        p = self.write(self.COMMENT + "\n[autopa]\nbar: 2\n")
+        self.assertTrue(cfgfile.remove_section(p, "autopa", comment=self.COMMENT, backup=False))
+        self.assertEqual(p.read_text(encoding="utf-8"), "")
+
+    def test_remove_section_roundtrip_before_save(self):
+        text = "[printer]\nx: 1\n" + self.SAVE
+        p = self.write(text)
+        cfgfile.add_section(p, "autopa", body="foo: 1", comment=self.COMMENT, backup=False)
+        self.assertTrue(cfgfile.remove_section(p, "autopa", comment=self.COMMENT, backup=False))
+        self.assertEqual(p.read_text(encoding="utf-8"), text)
+        self.assertEqual(list(p.parent.glob("*.bak-*")), [])
+
+    def test_module_remove_include(self):
+        p = self.write("[include printer_base.cfg]\n[include alps_display.cfg] # показания ALPS\n[printer]\nx: 1\n")
+        cfgfile.module_remove_include(p, "alps_display.cfg", backup=False)
+        self.assertEqual(p.read_text(encoding="utf-8"),
+                         "[include printer_base.cfg]\n#[include alps_display.cfg] # показания ALPS\n[printer]\nx: 1\n")
+        self.assertEqual(cfgfile.module_state(p, "alps_display.cfg"), "commented")
+        # повторное подключение раскомментирует ту же строку
+        cfgfile.module_add_include(p, "alps_display.cfg", backup=False)
+        self.assertEqual(cfgfile.module_state(p, "alps_display.cfg"), "active")
+        self.assertIn("[include alps_display.cfg] # показания ALPS", p.read_text(encoding="utf-8"))
+        # нет строки - файл не меняется, .bak не появляется
+        before = p.read_text(encoding="utf-8")
+        cfgfile.module_remove_include(p, "other.cfg", backup=False)
+        self.assertEqual(p.read_text(encoding="utf-8"), before)
 
 
 class StateAndRewriteTest(Base):

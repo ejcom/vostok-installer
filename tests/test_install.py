@@ -1310,7 +1310,8 @@ class TestThinWrappers(unittest.TestCase):
     """Тонкие обёртки *.sh: единый вид (проверка python3, PYTHONPATH с сохранением чужого, без .pyc)."""
 
     WRAPPERS = {"configure_vostok.sh": "configure", "update_klipper_mcu.sh": "update", "install_fluidd_button.sh": "button",
-                "install_fluidd_theme.sh": "theme", "install_klipperscreen_theme.sh": "ks-theme"}
+                "install_fluidd_theme.sh": "theme", "install_klipperscreen_theme.sh": "ks-theme",
+                "install_autopa.sh": "autopa", "install_alps_display.sh": "alps-display"}
 
     def test_uniform_text(self):
         for name, sub in self.WRAPPERS.items():
