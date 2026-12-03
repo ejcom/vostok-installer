@@ -68,22 +68,27 @@ $ install_alps_display.sh --help
 # rc=0
 Использование: install_alps_display.sh [опции]
 
-Показания датчиков ALPS (вес в граммах) в строке статуса Fluidd и KlipperScreen:
-файл alps_display.cfg (шаблон установщика, [load_cell alps_t0/alps_t1] и макросы
-ALPS_TARE/ALPS_READ/ALPS_WATCH_*) записывается в config и подключается в printer.cfg.
-Датчики определяются по printer.cfg: [mcu alps], [mcu alps_t1] (serial ...stm32f072xb...).
-Несовместимо с зондом [load_cell_probe] на тех же датчиках (проверяется перед записью).
+Показания датчиков ALPS (вес в граммах) в секции датчиков фронтов — карточка датчиков Fluidd
+и панель температуры KlipperScreen (подпись «°C» зашита во фронтах: «Alps T0 25.3°C» = 25.3 г,
+показания без калибровки видны как -273.2). Пишется файл alps_display.cfg ([load_cell
+alps_t0/alps_t1] или показания из зонда [load_cell_probe], обёртки [temperature_sensor …] с
+sensor_type load_cell_sensor и макрос ALPS_TARE), подключается в printer.cfg, модуль Klipper
+ставится симлинком klippy/extras/load_cell_sensor.py. Датчики определяются по printer.cfg:
+[mcu alps], [mcu alps_t1] (serial ...stm32f072xb...); нужен форк Klipper с load_cell
+(dmbutyugin/generic-cartesian).
 
   --printer-data DIR  каталог printer_data (по умолчанию ~/printer_data)
+  --klipper-dir DIR   каталог Klipper (по умолчанию ~/klipper)
   --moonraker-url URL адрес Moonraker (по умолчанию http://localhost:7125)
-  --force             перезаписать чужой alps_display.cfg
-  --uninstall         закомментировать [include alps_display.cfg] и удалить наш файл
+  --force             перезаписать чужой alps_display.cfg и заменить чужой load_cell_sensor.py
+  --uninstall         закомментировать [include alps_display.cfg], удалить наш файл, пункт меню
+                      KlipperScreen, симлинк модуля и записи датчиков из SAVE_CONFIG
   --dry-run           ничего не менять, только показать план
   -y, --yes           не задавать вопросов
   -V, --version       показать версию установщика
   -h, --help          эта справка
 
-Переменные окружения: PRINTER_DATA, MOONRAKER_URL.
+Переменные окружения: PRINTER_DATA, KLIPPER_DIR, MOONRAKER_URL.
 $ install_alps_display.sh -V
 # rc=0
 VOSTOK installer 1.3a
@@ -91,22 +96,27 @@ $ install_alps_display.sh --no-such-option
 # rc=1
 Использование: install_alps_display.sh [опции]
 
-Показания датчиков ALPS (вес в граммах) в строке статуса Fluidd и KlipperScreen:
-файл alps_display.cfg (шаблон установщика, [load_cell alps_t0/alps_t1] и макросы
-ALPS_TARE/ALPS_READ/ALPS_WATCH_*) записывается в config и подключается в printer.cfg.
-Датчики определяются по printer.cfg: [mcu alps], [mcu alps_t1] (serial ...stm32f072xb...).
-Несовместимо с зондом [load_cell_probe] на тех же датчиках (проверяется перед записью).
+Показания датчиков ALPS (вес в граммах) в секции датчиков фронтов — карточка датчиков Fluidd
+и панель температуры KlipperScreen (подпись «°C» зашита во фронтах: «Alps T0 25.3°C» = 25.3 г,
+показания без калибровки видны как -273.2). Пишется файл alps_display.cfg ([load_cell
+alps_t0/alps_t1] или показания из зонда [load_cell_probe], обёртки [temperature_sensor …] с
+sensor_type load_cell_sensor и макрос ALPS_TARE), подключается в printer.cfg, модуль Klipper
+ставится симлинком klippy/extras/load_cell_sensor.py. Датчики определяются по printer.cfg:
+[mcu alps], [mcu alps_t1] (serial ...stm32f072xb...); нужен форк Klipper с load_cell
+(dmbutyugin/generic-cartesian).
 
   --printer-data DIR  каталог printer_data (по умолчанию ~/printer_data)
+  --klipper-dir DIR   каталог Klipper (по умолчанию ~/klipper)
   --moonraker-url URL адрес Moonraker (по умолчанию http://localhost:7125)
-  --force             перезаписать чужой alps_display.cfg
-  --uninstall         закомментировать [include alps_display.cfg] и удалить наш файл
+  --force             перезаписать чужой alps_display.cfg и заменить чужой load_cell_sensor.py
+  --uninstall         закомментировать [include alps_display.cfg], удалить наш файл, пункт меню
+                      KlipperScreen, симлинк модуля и записи датчиков из SAVE_CONFIG
   --dry-run           ничего не менять, только показать план
   -y, --yes           не задавать вопросов
   -V, --version       показать версию установщика
   -h, --help          эта справка
 
-Переменные окружения: PRINTER_DATA, MOONRAKER_URL.
+Переменные окружения: PRINTER_DATA, KLIPPER_DIR, MOONRAKER_URL.
 ОШИБКА: неизвестная опция: --no-such-option
 @@@@ CASE help/install_autopa
 $ install_autopa.sh --help
@@ -312,8 +322,8 @@ $ install_vostok.sh --help
   --autopa              установить AutoPA - автоматическую калибровку Pressure Advance по тензодатчику ALPS
                         (сторонний компонент, статус experimental; только при датчиках ALPS, иначе отказ)
   --no-autopa           не устанавливать AutoPA и не спрашивать про него
-  --alps-display        показывать вес с датчиков ALPS в строке статуса Fluidd и KlipperScreen
-                        (только при датчиках ALPS, иначе отказ)
+  --alps-display        показывать вес с датчиков ALPS в секции датчиков Fluidd и KlipperScreen
+                        (подпись «°C» зашита во фронтах; только при датчиках ALPS, иначе отказ)
   --no-alps-display     не включать показания ALPS и не спрашивать про них
   --skip-flash          не прошивать MCU
   --skip-config         не трогать конфиг принтера
@@ -370,8 +380,8 @@ $ install_vostok.sh --no-such-option
   --autopa              установить AutoPA - автоматическую калибровку Pressure Advance по тензодатчику ALPS
                         (сторонний компонент, статус experimental; только при датчиках ALPS, иначе отказ)
   --no-autopa           не устанавливать AutoPA и не спрашивать про него
-  --alps-display        показывать вес с датчиков ALPS в строке статуса Fluidd и KlipperScreen
-                        (только при датчиках ALPS, иначе отказ)
+  --alps-display        показывать вес с датчиков ALPS в секции датчиков Fluidd и KlipperScreen
+                        (подпись «°C» зашита во фронтах; только при датчиках ALPS, иначе отказ)
   --no-alps-display     не включать показания ALPS и не спрашивать про них
   --skip-flash          не прошивать MCU
   --skip-config         не трогать конфиг принтера

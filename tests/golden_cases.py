@@ -664,12 +664,46 @@ def _alps_env(ctx, **extra):
     return env
 
 
+def _alps_klipper(ctx):
+    """Фикстура клона Klipper в песочнице (HOME/klipper): нужен checks() для симлинка модуля."""
+    ctx.write("home/klipper/klippy/extras/load_cell.py",
+              "# форк Klipper с load_cell (фикстура песочницы)\n")
+
+
+def _note_module_link(ctx):
+    """Фактическая цель симлинка klippy/extras/load_cell_sensor.py (если есть)."""
+    p = ctx.p("home/klipper/klippy/extras/load_cell_sensor.py")
+    ctx.note("# симлинк load_cell_sensor.py: %s" % (os.readlink(p) if os.path.islink(p)
+                                                    else "нет" if not os.path.exists(p)
+                                                    else "не симлинк"))
+
+
+# старый вид alps_display.cfg и пункта меню (до 1.15 с датчиками): проверка миграции
+OLD_ALPS_DISPLAY = ("# VOSTOK-ALPS-DISPLAY (ставит install_alps_display.sh; тарировку и правки — ниже шапки)\n"
+                    "[static_pwm_clock alps_clk]\npin: alps:PA3\nfrequency: 8000000\n\n"
+                    "[load_cell alps_t0]\nsensor_type: ads131m02\ncs_pin: alps:PA15\nspi_bus: spi1_PB4_PB5_PB3\n"
+                    "data_ready_pin: alps:PB6\ngain: 128\nadc_channel: 0\npwm_clock: static_pwm_clock alps_clk\n"
+                    "counts_per_gram: 138\n\n"
+                    "[gcode_macro ALPS_READ]\ndescription: Разовое чтение\n"
+                    "gcode:\n    LOAD_CELL_READ LOAD_CELL=alps_t0\n\n"
+                    "[delayed_gcode _ALPS_WATCH]\ngcode:\n"
+                    "    M117 ALPS T0: { printer['load_cell alps_t0'].force_g }\n"
+                    "    UPDATE_DELAYED_GCODE ID=_ALPS_WATCH DURATION=1\n")
+OLD_KS_BLOCK_START = "# >>> alps-menu >>> (ставит install_alps_display.sh; удаляется: install_alps_display.sh --uninstall)"
+OLD_KS_BLOCK = (OLD_KS_BLOCK_START + "\n[menu __main alps]\nname: ALPS\n\n"
+                "[menu __main alps show]\nname: Показывать вес\nparams: {\"script\":\"ALPS_WATCH_START\"}\n\n"
+                "[menu __main alps hide]\nname: Скрыть вес\nparams: {\"script\":\"ALPS_WATCH_STOP\"}\n\n"
+                "[menu __main alps tare]\nname: Обнулить датчики\nparams: {\"script\":\"ALPS_TARE\"}\n"
+                "# <<< alps-menu <<<\n")
+
+
 @case("integrations/alps_display")
 def _(ctx):
-    """Показания ALPS: dry-run, установка на 2 датчика (с KlipperScreen.conf - с пунктом меню
-    «ALPS»), повтор и удаление."""
+    """Показания ALPS: dry-run, установка на 2 датчика (симлинк модуля Klipper, пункт меню
+    «ALPS» - обнулить), повтор (всё уже актуально) и удаление."""
     ctx.slow = True
     _alps_printer(ctx)
+    _alps_klipper(ctx)
     ctx.touch_byid(*ALPS2)
     env = _alps_env(ctx)
     ctx.write("pd/config/KlipperScreen.conf",
@@ -679,33 +713,60 @@ def _(ctx):
     ctx.run("install_alps_display.sh", ["--dry-run", "-y"], env=env)
     ctx.dump_tree("pd/config", full_globs=())
     ctx.run("install_alps_display.sh", ["-y"], env=env)
+    _note_module_link(ctx)
     ctx.dump_tree("pd/config", full_globs=("alps_display.cfg", "KlipperScreen.conf"))
     ctx.run("install_alps_display.sh", ["-y"], env=env, title="$ install_alps_display.sh -y (повтор)")
     ctx.dump_tree("pd/config", full_globs=("alps_display.cfg",))
     ctx.run("install_alps_display.sh", ["-y", "--uninstall"], env=env)
     ctx.dump_tree("pd/config", full_globs=("KlipperScreen.conf",))
+    _note_module_link(ctx)
 
 
 @case("integrations/alps_display_manual")
 def _(ctx):
-    """Показания ALPS уже настроены вручную (случай стенда разработчика): ничего не меняется."""
+    """[load_cell] настроены вручную (случай стенда разработчика): блоки датчиков не дублируются,
+    пишутся только обёртки [temperature_sensor …] и симлинк модуля."""
     _alps_printer(ctx, extra=MANUAL_CELLS)
+    _alps_klipper(ctx)
     ctx.touch_byid(*ALPS2)
     env = _alps_env(ctx)
     ctx.run("install_alps_display.sh", ["-y"], env=env)
-    ctx.dump_tree("pd/config", full_globs=())
+    _note_module_link(ctx)
+    ctx.dump_tree("pd/config", full_globs=("alps_display.cfg",))
 
 
-@case("integrations/alps_display_conflict")
+@case("integrations/alps_display_probe")
 def _(ctx):
-    """Зонд [load_cell_probe] на ALPS включён: показания на тех же датчиках ставятся отказом."""
+    """Зонд [load_cell_probe] на ALPS T0 включён: показания берутся из зонда
+    (load_cell_probe: True, без [load_cell] на T0), для T1 пишется свой блок."""
     _alps_printer(ctx)
     with open(ctx.p("pd/config", STOCK_ELEC), "a", encoding="utf-8") as f:
         f.write(PROBE_BLOCK)
+    _alps_klipper(ctx)
     ctx.touch_byid(*ALPS2)
     env = _alps_env(ctx)
     ctx.run("install_alps_display.sh", ["-y"], env=env)
-    ctx.dump_tree("pd/config", full_globs=())
+    ctx.dump_tree("pd/config", full_globs=("alps_display.cfg",))
+
+
+@case("integrations/alps_display_old")
+def _(ctx):
+    """Миграция со старой версии показаний (M117/ALPS_WATCH_* и подменю «Показывать вес»):
+    файл переписывается по новому шаблону, пункт меню KlipperScreen заменяется."""
+    ctx.slow = True
+    _alps_printer(ctx)
+    _alps_klipper(ctx)
+    ctx.touch_byid(*ALPS2)
+    env = _alps_env(ctx)
+    ctx.write("pd/config/alps_display.cfg", OLD_ALPS_DISPLAY)
+    with open(ctx.p("pd/config/printer.cfg"), "a", encoding="utf-8") as f:
+        f.write("\n[include alps_display.cfg]\n")
+    ctx.write("pd/config/KlipperScreen.conf",
+              "[main]\ntheme: material-dark\n\n" + OLD_KS_BLOCK + "\n"
+              "#~# --- Do not edit below this line. This section is auto generated --- #~#\n"
+              "#~#\n#~# [main]\n#~# theme = material-dark\n")
+    ctx.run("install_alps_display.sh", ["-y"], env=env)
+    ctx.dump_tree("pd/config", full_globs=("alps_display.cfg", "KlipperScreen.conf"))
 
 
 @case("integrations/autopa")
