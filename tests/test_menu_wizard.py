@@ -95,6 +95,48 @@ class TestInstallWizard(WizardCase):
         argv = self.wz.install()
         self.assertIn("--skip-klipperscreen", argv)               # снят сам флажок KlipperScreen
 
+    def test_alps_extras_in_checklist(self):
+        """При ALPS в чек-листе этапов два лишних флажка (AutoPA, показания ALPS), оба без галочки;
+        снятые по умолчанию дают --no-* в argv (поток install молча пропустит оба)."""
+        self.fb._answers = ["octopus-pro-h723", "none", "1", "dfu", "standard",
+                            ["software", "ks", "flash", "config", "button", "theme"], [], True]
+        argv = self.wz.install()
+        self.assertIsNotNone(argv)
+        items = self.fb.calls[5][1][2]                        # экран «Этапы установки» (после способа ALPS)
+        self.assertEqual([t for t, _, _ in items],
+                         ["software", "ks", "flash", "config", "button", "theme", "autopa", "alpsdisp"])
+        self.assertEqual([on for _, _, on in items], [True] * 6 + [False] * 2)
+        self.assertIn("--no-autopa", argv)
+        self.assertIn("--no-alps-display", argv)
+        self.assertNotIn("--autopa", argv)
+        self.assertNotIn("--alps-display", argv)
+        summary = next(c for c in reversed(self.fb.calls)
+                       if c[0] == "msgbox" and "Эквивалент в терминале" in c[1][1])
+        self.assertNotIn("AutoPA — калибровка PA по датчику", summary[1][1])   # сводка - только включённые
+
+    def test_alps_stage_autopa_on(self):
+        self.fb._answers = ["octopus-pro-h723", "none", "1", "dfu", "standard", ["flash", "autopa"], [], True]
+        argv = self.wz.install()
+        self.assertIsNotNone(argv)
+        self.assertIn("--autopa", argv)
+        self.assertNotIn("--no-autopa", argv)
+        self.assertIn("--no-alps-display", argv)              # второй остался выключенным
+        self.assertNotIn("--alps-display", argv)
+        summary = next(c for c in reversed(self.fb.calls)
+                       if c[0] == "msgbox" and "Эквивалент в терминале" in c[1][1])
+        self.assertIn("AutoPA — калибровка PA по датчику (сторонний)", summary[1][1])
+        self.assertNotIn("Показания ALPS в строке статуса", summary[1][1])
+
+    def test_alps_stage_alpsdisp_on(self):
+        self.fb._answers = ["octopus-pro-h723", "none", "2", "katapult", "standard",
+                            ["flash", "alpsdisp"], [], True]
+        argv = self.wz.install()
+        self.assertIsNotNone(argv)
+        self.assertIn("--alps-display", argv)
+        self.assertNotIn("--no-alps-display", argv)
+        self.assertIn("--no-autopa", argv)                    # AutoPA остался выключенным
+        self.assertNotIn("--autopa", argv)
+
     def test_cancel_at_first_screen(self):
         self.fb._answers = [None]
         self.assertIsNone(self.wz.install())
@@ -188,6 +230,17 @@ class TestOtherWizards(WizardCase):
         self.assertIsNone(self.wz.ks_theme())
         self.fb._answers = ["install", True]
         self.assertEqual(self.wz.ks_theme(), [])
+
+    def test_autopa_and_alps_display_integrations(self):
+        """«AutoPA» и «Показания ALPS» - как темы: действие (установить/удалить), подтверждение, argv."""
+        self.fb._answers = ["uninstall", True]
+        self.assertEqual(self.wz.autopa(), ["--uninstall"])
+        self.assertEqual(self.fb.calls[0][1][0], "AutoPA (калибровка PA по ALPS)")
+        self.fb._answers = ["install", False]
+        self.assertIsNone(self.wz.alps_display())
+        self.fb._answers = ["install", True]
+        self.assertEqual(self.wz.alps_display(), [])
+        self.assertEqual(self.fb.calls[2][1][0], "Показания ALPS на экранах")
 
     def test_alps_labels(self):
         """ALPS подписывается словами, а не голыми «0/1/2» (рядом с номерами пунктов путало)."""

@@ -13,7 +13,7 @@ from tests.fakes import FakeRunner, Sandbox  # noqa: E402
 from vostok import VostokError, ui  # noqa: E402
 from vostok.boards import Registry  # noqa: E402
 from vostok.menu import actions, i18n  # noqa: E402
-from vostok.menu.actions import (ButtonArgs, CALLS, ConfigureArgs, Facts, InstallArgs,  # noqa: E402
+from vostok.menu.actions import (ButtonArgs, CALLS, ConfigureArgs, ExtraArgs, Facts, InstallArgs,  # noqa: E402
                                  ThemeArgs, UpdateArgs, flash_only_args, run_stage, vostok_prog)
 from vostok.menu.menu import MenuApp  # noqa: E402
 from vostok.menu.whiptail import FakeBackend  # noqa: E402
@@ -91,6 +91,36 @@ class TestArgvBuilders(unittest.TestCase):
         self.assertEqual(ThemeArgs(kind="ks", uninstall=True).argv(), ["--uninstall"])
         self.assertEqual(ButtonArgs(with_macro=True).argv(), ["--with-macro"])
         self.assertEqual(ButtonArgs(uninstall=True).argv(), ["--uninstall"])
+        self.assertEqual(ExtraArgs().argv(), [])
+        self.assertEqual(ExtraArgs(uninstall=True).argv(), ["--uninstall"])
+
+    def test_install_alps_extras_flags(self):
+        """AutoPA и показания ALPS - правило «ключ present»: ключа нет (ALPS=0) - ни флага,
+        включён - позитивный флаг, выключен - --no-* (решение мастера доходит до install)."""
+        self.assertNotIn("--autopa", InstallArgs().argv())
+        self.assertNotIn("--no-autopa", InstallArgs().argv())
+        self.assertNotIn("--alps-display", InstallArgs().argv())
+        self.assertNotIn("--no-alps-display", InstallArgs().argv())
+        self.assertEqual(InstallArgs(stages={"autopa": True}).argv(), ["--autopa"])
+        self.assertEqual(InstallArgs(stages={"autopa": False}).argv(), ["--no-autopa"])
+        self.assertEqual(InstallArgs(stages={"alps_display": True}).argv(), ["--alps-display"])
+        self.assertEqual(InstallArgs(stages={"alps_display": False}).argv(), ["--no-alps-display"])
+        both = InstallArgs(stages={"autopa": True, "alps_display": True}).argv()
+        self.assertEqual(both, ["--autopa", "--alps-display"])
+
+    def test_alps_flags_position(self):
+        """Флаги ALPS-компонентов стоят после --skip-theme и до --skip-board (одинаковый порядок в golden)."""
+        argv = InstallArgs(stages={"theme": False, "autopa": True, "alps_display": False},
+                           skip_boards=["heads"]).argv()
+        self.assertEqual(argv[argv.index("--skip-theme") + 1], "--autopa")
+        self.assertEqual(argv[argv.index("--skip-theme") + 2], "--no-alps-display")
+        self.assertEqual(argv[argv.index("--skip-theme") + 3], "--skip-board")
+
+    def test_flash_only_disables_alps_extras(self):
+        """«Прошить плату заново» явно выключает оба компонента - иначе унаследовал бы их включёнными."""
+        argv = flash_only_args("alps", InstallArgs(main="octopus-pro-h723", alps="2")).argv()
+        self.assertIn("--no-autopa", argv)
+        self.assertIn("--no-alps-display", argv)
 
 
 class TestRunStage(Sandbox):
@@ -401,6 +431,48 @@ class TestStatuses(Sandbox):
         rn = FakeRunner(default_rc=1)
         with mock.patch.object(actions, "Runner", return_value=rn):
             self.assertFalse(actions.mcu_update_active())
+
+    def test_alps_present(self):
+        f = self.make_facts()
+        cfg = self.pd / "config" / "printer.cfg"
+        self.assertFalse(actions.alps_present(f))                       # printer.cfg нет
+        cfg.write_text("[mcu]\nserial: /dev/ttyUSB0\n", encoding="utf-8")
+        self.assertFalse(actions.alps_present(f))                       # только главная плата
+        cfg.write_text("[mcu]\nserial: /dev/ttyUSB0\n[mcu alps]\nserial: /dev/ttyUSB1\n",
+                       encoding="utf-8")
+        self.assertTrue(actions.alps_present(f))                        # [mcu alps]
+        cfg.write_text("[mcu]\nserial: /dev/ttyUSB0\n[mcu alps_t1]\nserial: /dev/ttyUSB1\n",
+                       encoding="utf-8")
+        self.assertTrue(actions.alps_present(f))                        # второй датчик - тоже ALPS
+        with mock.patch.object(actions.cfgfile, "list_mcus", side_effect=OSError("битый файл")):
+            self.assertFalse(actions.alps_present(f))                   # ошибка чтения - False
+
+    def test_status_autopa(self):
+        f = self.make_facts()
+        cfg = self.pd / "config" / "printer.cfg"
+        cfg.write_text("[mcu]\nserial: /dev/ttyUSB0\n", encoding="utf-8")
+        self.assertEqual(actions.status_autopa(f), i18n.tr("st.none"))   # нет ни симлинка, ни секции
+        extras = self.home / "klipper" / "klippy" / "extras"
+        extras.mkdir(parents=True)
+        os.symlink(str(self.tmp / "autopa"), str(extras / "autopa"))     # симлинк (даже битый) - уже частично
+        self.assertEqual(actions.status_autopa(f), i18n.tr("st.partial"))
+        with open(cfg, "a", encoding="utf-8") as fh:
+            fh.write("[autopa]\n")
+        self.assertEqual(actions.status_autopa(f), i18n.tr("st.installed"))
+        os.unlink(str(extras / "autopa"))
+        self.assertEqual(actions.status_autopa(f), i18n.tr("st.partial"))   # секция без модуля
+
+    def test_status_alps_display(self):
+        f = self.make_facts()
+        cfg = self.pd / "config" / "printer.cfg"
+        cfg.write_text("[mcu alps]\nserial: /dev/ttyUSB1\n", encoding="utf-8")
+        self.assertEqual(actions.status_alps_display(f), i18n.tr("st.disabled"))
+        cfg.write_text("[mcu alps]\nserial: /dev/ttyUSB1\n[include alps_display.cfg]\n", encoding="utf-8")
+        self.assertEqual(actions.status_alps_display(f), i18n.tr("st.enabled"))
+        cfg.write_text("[mcu alps]\nserial: /dev/ttyUSB1\n#[include alps_display.cfg]\n", encoding="utf-8")
+        self.assertEqual(actions.status_alps_display(f), i18n.tr("st.disabled"))  # закомментирован
+        cfg.write_text("[mcu alps]\nserial: /dev/ttyUSB1\n[load_cell alps_t0]\n", encoding="utf-8")
+        self.assertEqual(actions.status_alps_display(f), i18n.tr("st.enabled"))   # настроено вручную
 
 
 if __name__ == "__main__":
