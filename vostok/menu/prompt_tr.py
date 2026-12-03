@@ -37,6 +37,10 @@ EXACT: Dict[str, str] = {
     "Принять апстрим ветки: git reset --hard @{u}? Локальные коммиты будут удалены (список выше)":
         "Accept the branch upstream: git reset --hard @{u}? Local commits will be discarded (list above)",
     "Тип драйверов:": "Driver type:",
+    "Установить AutoPA — автоматическую калибровку Pressure Advance по тензодатчику ALPS (сторонний компонент, статус experimental)?":
+        "Install AutoPA - automatic Pressure Advance calibration via the ALPS load cell (a third-party component, experimental)?",
+    "Показывать вес на датчиках ALPS в строке статуса Fluidd и KlipperScreen?":
+        "Show the weight from the ALPS sensors in the status line of Fluidd and KlipperScreen?",
     # --- варианты меню повтора прошивки (flashing.MENU_*)
     "Повторить": "Retry",
     "Прошить katapult и Klipper сразу по DFU": "Flash katapult and Klipper in one DFU session",

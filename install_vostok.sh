@@ -19,7 +19,11 @@
 #      (существующий конфиг VOSTOK: меняются только электроника, [mcu] и include; пустой или чужой printer.cfg считается чистой установкой);
 #   7. ставит кнопку обновления в Fluidd (install_fluidd_button.sh);
 #   8. ставит тему K3D VOSTOK в Fluidd (install_fluidd_theme.sh) и, если есть KlipperScreen,
-#      в него (install_klipperscreen_theme.sh) с перезапуском KlipperScreen.
+#      в него (install_klipperscreen_theme.sh) с перезапуском KlipperScreen;
+#   9. по желанию при датчиках ALPS (вопрос с умолчанием «нет», флаги --autopa/--no-autopa): AutoPA -
+#      автоматическая калибровка Pressure Advance по тензодатчику (install_autopa.sh);
+#  10. по желанию при датчиках ALPS (флаги --alps-display/--no-alps-display): вес с датчиков в строке
+#      статуса Fluidd и KlipperScreen (install_alps_display.sh).
 #
 # Запускать от обычного пользователя в терминале (sudo спросит пароль один раз).
 # Подробности: README.md, ./install_vostok.sh --help

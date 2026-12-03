@@ -51,7 +51,7 @@ class TestParseArgs(Base):
         o = self.parse("--main", "h723", "--heads", "v2", "--alps", "2", "--electronics", "e.cfg", "--config-source", "user",
                        "--drivers", "all=2209", "--reference", "none", "--modules", "all", "--only-detect", "--dry-run",
                        "--skip-software", "--skip-flash", "--skip-config", "--skip-button", "--skip-theme",
-                       "--skip-klipperscreen",
+                       "--skip-klipperscreen", "--autopa", "--alps-display",
                        "--skip-board", "alps0", "--skip-board", "heads", "--reflash", "--main-flash", "katapult",
                        "--heads-flash", "can", "--alps-flash", "katapult", "--check-can", "--upgrade", "-y")
         c = o.conf
@@ -60,6 +60,7 @@ class TestParseArgs(Base):
         self.assertEqual((o.only_detect, o.dry_run, o.skip_software, o.skip_flash, o.skip_config, o.skip_button, o.skip_theme,
                           o.skip_klipperscreen),
                          (True,) * 8)
+        self.assertEqual((o.autopa, o.alps_display, o.no_autopa, o.no_alps_display), (True, True, False, False))
         self.assertEqual((o.skip_boards, o.reflash, o.main_flash, o.heads_flash, o.alps_flash, o.check_can, o.upgrade, o.yes),
                          (["alps0", "heads"], True, "katapult", "can", "katapult", True, True, True))
         self.assertTrue(ui.opts.yes and ui.opts.dry_run)
@@ -72,6 +73,8 @@ class TestParseArgs(Base):
         self.assertEqual((o.skip_boards, o.dry_run, o.yes, o.main_flash, o.heads_flash, o.alps_flash, o.conf.main),
                          ([], False, False, "", "", "", ""))
         self.assertFalse(o.skip_klipperscreen)                    # KlipperScreen ставится по умолчанию
+        self.assertEqual((o.autopa, o.alps_display), (False, False))   # AutoPA и показания - только по флагу/вопросу
+        self.assertEqual((o.no_autopa, o.no_alps_display), (False, False))
         self.assertIn("--skip-klipperscreen  не ставить KlipperScreen (сенсорный экран)", install.USAGE)
 
     def test_errors(self):
@@ -82,6 +85,8 @@ class TestParseArgs(Base):
                  (["--main-flash", "x"], "--main-flash: dfu или katapult"), (["--heads-flash", "x"], "--heads-flash: dfu или can"),
                  (["--alps-flash", "x"], "--alps-flash: dfu или katapult"), (["--alps-flash"], "--alps-flash требует аргумент"),
                  (["--alps", "3"], "--alps: 0, 1 или 2"), (["--skip-board", "x"], "--skip-board: alps, alps0, alps1, main или heads"),
+                 (["--autopa", "--no-autopa"], "--autopa и --no-autopa заданы вместе"),
+                 (["--alps-display", "--no-alps-display"], "--alps-display и --no-alps-display заданы вместе"),
                  (["--bogus"], "неизвестная опция: --bogus")]
         for args, msg in cases:
             with self.assertRaises(VostokError) as cm:
@@ -115,7 +120,7 @@ class TestParseArgs(Base):
 
     def test_usage_text_tail(self):
         self.assertTrue(install.USAGE.endswith(
-            "Переменные окружения: PRINTER_DATA, KLIPPER_DIR, KATAPULT_DIR, KIAUH_DIR, KS_DIR, CAN_IFACE (can0).\n"))
+            "Переменные окружения: PRINTER_DATA, KLIPPER_DIR, KATAPULT_DIR, KIAUH_DIR, KS_DIR, CAN_IFACE (can0), AUTOPA_DIR.\n"))
 
 
 class TestPrintBoards(Base):
@@ -196,6 +201,97 @@ class TestChooseAlpsFlash(Base):
             with mock.patch.object(ui, "ask_choice", side_effect=lambda q, d, opts: opts[0]):
                 install.choose_alps_flash(c)
             self.assertEqual(c.res.alps_way, "dfu")
+
+
+class TestChooseAlpsExtras(Base):
+    """AutoPA и показания ALPS: вопрос только при ALPS и в терминале, умолчание «нет»."""
+
+    def asked(self, answers):
+        return mock.patch.object(ui, "ask_yn", side_effect=answers)
+
+    def test_no_alps_no_questions(self):
+        c = self.ctx(alps=0)
+        with mock.patch.object(ui, "have_tty", return_value=True), self.asked([True]) as ask:
+            install.choose_alps_extras(c)
+        ask.assert_not_called()
+        self.assertEqual((c.opts.autopa, c.opts.alps_display), (False, False))
+
+    def test_alps_asks_default_no(self):
+        c = self.ctx(alps=2)
+        with mock.patch.object(ui, "have_tty", return_value=True), self.asked([False, False]) as ask:
+            install.choose_alps_extras(c)
+        self.assertEqual([a[0][0] for a in ask.call_args_list], [install.AUTOPA_QUESTION, install.ALPS_DISPLAY_QUESTION])
+        self.assertEqual([a[0][1] for a in ask.call_args_list], ["n", "n"])     # умолчание «нет»
+        self.assertEqual((c.opts.autopa, c.opts.alps_display), (False, False))
+        c = self.ctx(alps=2)
+        with mock.patch.object(ui, "have_tty", return_value=True), self.asked([True, True]):
+            install.choose_alps_extras(c)
+        self.assertTrue((c.opts.autopa, c.opts.alps_display))
+
+    def test_yes_and_no_tty_are_silent(self):
+        for kw in ({"yes": True}, {}):
+            ui.set_options(yes=kw.get("yes", False))
+            c = self.ctx(alps=2)
+            with mock.patch.object(ui, "have_tty", return_value=False), self.asked([True]) as ask:
+                install.choose_alps_extras(c)
+            ask.assert_not_called()
+            self.assertEqual((c.opts.autopa, c.opts.alps_display), (False, False))
+        ui.set_options(yes=False)
+
+    def test_dry_run_and_only_detect_are_silent(self):
+        for kw in ({"dry_run": True}, {"only_detect": True}):
+            c = self.ctx(alps=2, **kw)
+            c.runner.dry_run = kw.get("dry_run", False)          # ctx.dry - это runner.dry_run
+            with mock.patch.object(ui, "have_tty", return_value=True), self.asked([True]) as ask:
+                install.choose_alps_extras(c)
+            ask.assert_not_called()
+
+    def test_yes_flag_is_silent_even_with_tty(self):
+        ui.set_options(yes=True)
+        c = self.ctx(alps=2)
+        with mock.patch.object(ui, "have_tty", return_value=True), self.asked([True]) as ask:
+            install.choose_alps_extras(c)
+        ask.assert_not_called()
+        self.assertEqual((c.opts.autopa, c.opts.alps_display), (False, False))
+        ui.set_options(yes=False)
+
+    def test_neg_flag_skips_only_its_question(self):
+        c = self.ctx(alps=2, no_autopa=True)
+        with mock.patch.object(ui, "have_tty", return_value=True), self.asked([True]) as ask:
+            install.choose_alps_extras(c)
+        self.assertEqual([a[0][0] for a in ask.call_args_list], [install.ALPS_DISPLAY_QUESTION])
+        self.assertFalse(c.opts.autopa)
+        self.assertTrue(c.opts.alps_display)
+        c = self.ctx(alps=2, no_autopa=True, no_alps_display=True)
+        with mock.patch.object(ui, "have_tty", return_value=True), self.asked([True]) as ask:
+            install.choose_alps_extras(c)
+        ask.assert_not_called()
+        self.assertEqual((c.opts.autopa, c.opts.alps_display), (False, False))
+
+    def test_positive_flag_without_alps_is_error(self):
+        for alps, flag in ((0, "--autopa"), (0, "--alps-display")):
+            kw = {"autopa": True} if flag == "--autopa" else {"alps_display": True}
+            c = self.ctx(alps=alps, **kw)
+            with self.assertRaises(VostokError) as cm:
+                install.choose_alps_extras(c)
+            self.assertEqual(str(cm.exception), "%s: датчики ALPS не найдены (укажите --alps 1 или 2)" % flag)
+
+    def test_positive_flag_with_declared_alps_is_ok(self):
+        o = Options(autopa=True)
+        o.conf.alps = "1"                     # --alps 1 задан явно: доверяем, даже если датчик ещё не в by-id
+        c = InstallContext(o, self.env, REG, self.runner)
+        hw = Hardware(REG, main_board="octopus-pro-h723", heads="none", alps_count=0, mode="usb")
+        c.set_hardware(hw)
+        with mock.patch.object(ui, "have_tty", return_value=False), self.asked([True]) as ask:
+            install.choose_alps_extras(c)
+        ask.assert_not_called()
+
+    def test_alps_expected_from_printer_cfg(self):
+        c = self.ctx(alps=0)
+        c.res.alps_expected = ["S1", ""]      # ALPS уже прописаны в printer.cfg: ошибок нет
+        with mock.patch.object(ui, "have_tty", return_value=False), self.asked([True]) as ask:
+            install.choose_alps_extras(c)
+        ask.assert_not_called()
 
 
 class TestPlan(Base):
@@ -773,6 +869,58 @@ class TestStartButtonTheme(Base):
         self.assertEqual(self.runner.calls, [])
 
 
+class TestAlpsExtraStages(Base):
+    """Этапы AutoPA и показаний ALPS: вызов обёртки подпроцессом, как stage_theme; выключены - молча."""
+
+    def test_disabled_is_silent(self):
+        c = self.ctx()
+        install.stage_autopa(c)
+        install.stage_alps_display(c)
+        self.assertEqual((self.runner.calls, self.out.getvalue(), c.finish_rc), ([], "", 0))
+
+    def test_dry_run_lines(self):
+        c = self.ctx(autopa=True, alps_display=True, dry_run=True)
+        c.runner.dry_run = True
+        install.stage_autopa(c)
+        install.stage_alps_display(c)
+        t = self.out.getvalue()
+        self.assertIn("== AutoPA (калибровка Pressure Advance по ALPS) ==", t)
+        self.assertIn("== Показания ALPS в Fluidd и KlipperScreen ==", t)
+        self.assertIn("[dry-run] %s/install_autopa.sh -y" % self.env.install_dir, t)
+        self.assertIn("[dry-run] %s/install_alps_display.sh -y" % self.env.install_dir, t)
+        self.assertEqual(self.runner.calls, [])
+
+    def test_failure_warns_and_sets_rc(self):
+        d = self.env.install_dir
+        c = self.ctx(autopa=True)
+        self.runner.on((str(d / "install_autopa.sh"),), 1)
+        install.stage_autopa(c)
+        self.assertEqual(c.finish_rc, 1)
+        self.assertIn("AutoPA установить не удалось; позже: %s/install_autopa.sh или меню -> AutoPA" % d,
+                      self.err.getvalue())
+        self.assertEqual(self.runner.called(str(d / "install_autopa.sh"), "-y"), 1)
+        c = self.ctx(alps_display=True)
+        self.runner.on((str(d / "install_alps_display.sh"),), 3)
+        install.stage_alps_display(c)
+        self.assertEqual(c.finish_rc, 1)
+        self.assertIn("показания ALPS включить не удалось; позже: %s/install_alps_display.sh" % d, self.err.getvalue())
+
+    def test_success_keeps_rc_and_passes_env(self):
+        d = self.env.install_dir
+        c = self.ctx(autopa=True, alps_display=True)
+        self.runner.on((str(d / "install_autopa.sh"),), 0, "клонировано\n")
+        self.runner.on((str(d / "install_alps_display.sh"),), 0)
+        install.stage_autopa(c)
+        install.stage_alps_display(c)
+        self.assertEqual(c.finish_rc, 0)
+        self.assertIn("клонировано", self.out.getvalue())          # вывод обёртки - на экран (tee)
+        envs = [k.get("env") for k in self.runner.kwargs[-2:]]
+        want = {"PRINTER_DATA": str(self.pd), "KLIPPER_DIR": str(self.home / "klipper"),
+                "KLIPPY_ENV": str(self.home / "klippy-env"), "AUTOPA_DIR": str(self.home / "autopa")}
+        self.assertEqual(envs, [want, want])
+        self.assertEqual(self.runner.tee_flags[-2:], [True, True])
+
+
 class TestSummary(Base):
     def test_summary_variants(self):
         c = self.ctx(heads="v2", alps=1, way="dfu")
@@ -802,6 +950,36 @@ class TestSummary(Base):
         self.assertIn("установка завершена", t)
         self.assertNotIn("с замечаниями", t)
         self.assertNotIn("прошиты на столе", t)
+
+    def test_summary_alps_variants(self):
+        """Пункт 3 итога: без ALPS - прежняя строка; с ALPS - развёрнутый блок, «по желанию» только
+        для невключённых компонентов."""
+        d = self.env.install_dir
+        c = self.ctx(alps=0)
+        install.print_summary(c)
+        self.assertIn("  3. ALPS: добавьте [static_pwm_clock]/[load_cell_probe] (см. документацию ALPS) и выполните "
+                      "LOAD_CELL_CALIBRATE.", self.text())
+        c = self.ctx(alps=2)                      # ALPS есть, компоненты не включены
+        install.print_summary(c)
+        t = self.text()
+        self.assertIn("  3. ALPS:\n     - зонд: раскомментируйте блок [static_pwm_clock alps_clk]/[load_cell_probe] в "
+                      "electronics_*.cfg и выполните LOAD_CELL_CALIBRATE (зонд и показания на одном датчике вместе "
+                      "не работают);", t)
+        self.assertIn("     - показания в строке статуса Fluidd/KlipperScreen: по желанию - %s/install_alps_display.sh "
+                      "или меню -> Показания ALPS;" % d, t)
+        self.assertIn("       пока у [load_cell ...] нет reference_tare_counts, показаний не будет: ALPS_TARE обнуляет "
+                      "до перезапуска (число из ответа впишите в reference_tare_counts) или LOAD_CELL_CALIBRATE "
+                      "LOAD_CELL=alps_t0 (сохранит сам);", t)
+        self.assertIn("     - AutoPA: по желанию - %s/install_autopa.sh или меню -> AutoPA." % d, t)
+        self.out.seek(0), self.out.truncate()
+        self.err.seek(0), self.err.truncate()
+        c = self.ctx(alps=2, autopa=True, alps_display=True)      # включены флагами
+        install.print_summary(c)
+        t = self.text()
+        self.assertIn("     - показания в строке статуса Fluidd/KlipperScreen: включены - ALPS_WATCH_START / "
+                      "ALPS_WATCH_STOP;", t)
+        self.assertIn("     - AutoPA: установлен - http://<адрес принтера>/autopa/.", t)
+        self.assertNotIn("install_autopa.sh или меню", t)
 
 
 class TestCheckCan(Base):
@@ -959,7 +1137,8 @@ class TestRunPipeline(Base):
     """Порядок этапов run() и режимы выхода; сами этапы подменены."""
 
     STAGES = ("stage_preflight", "stage_packages", "stage_can", "stage_flash", "stage_config", "stage_start_klipper",
-              "stage_button", "stage_theme", "print_summary", "choose_heads_flash", "choose_alps_flash", "print_plan")
+              "stage_button", "stage_theme", "stage_autopa", "stage_alps_display", "print_summary",
+              "choose_heads_flash", "choose_alps_flash", "print_plan")
 
     def run_pipeline(self, argv, answers=True, detect_heads="none", ks=True):
         o = install.parse_args(argv, self.env, REG)
@@ -987,7 +1166,7 @@ class TestRunPipeline(Base):
                                  "tools11", "choose_heads_flash",
                                  "choose_alps_flash", "print_plan", "hwreq",
                                  "stage_can", "stage_flash", "stage_config", "stage_start_klipper", "stage_button", "stage_theme",
-                                 "print_summary"])
+                                 "stage_autopa", "stage_alps_display", "print_summary"])
         self.assertEqual(rc, 0)
 
     def test_klipperscreen_failure_is_not_fatal(self):
@@ -1018,7 +1197,8 @@ class TestRunPipeline(Base):
         # KlipperScreen - отдельный этап: --skip-software его не пропускает (на готовом принтере ставят
         # только KlipperScreen и темы; живой прогон 2026-12-02)
         self.assertEqual(order, ["stage_preflight", "stage_klipperscreen", "tools00", "choose_heads_flash",
-                                 "choose_alps_flash", "print_plan", "stage_start_klipper", "print_summary"])
+                                 "choose_alps_flash", "print_plan", "stage_start_klipper", "stage_autopa",
+                                 "stage_alps_display", "print_summary"])
         self.assertIn("Прошивка пропущена (--skip-flash): serial/UUID для printer.cfg неизвестны, впишите [mcu ...] вручную",
                       self.out.getvalue())
         rc, order, _ = self.run_pipeline(["-y", "--skip-config"])
@@ -1072,6 +1252,30 @@ class TestRunPipeline(Base):
         self.runner.keepalive_calls = []
         self.run_pipeline(["-y"])
         self.assertEqual(self.runner.keepalive_calls, [True])
+
+    def test_choose_alps_extras_between_plan_and_stages(self):
+        """Вопросы AutoPA/показаний - после подтверждения плана, до этапов; при --only-detect их нет."""
+        o = install.parse_args(["-y", "--dry-run"], self.env, REG)
+        c = InstallContext(o, self.env, REG, self.runner, argv=["-y", "--dry-run"])
+        order = []
+        hw = Hardware(REG, main_board="octopus-pro-h723", heads="none", alps_count=2, mode="usb")
+        patches = [mock.patch.object(install, n, side_effect=lambda *a, n=n: order.append(n)) for n in self.STAGES]
+        patches += [mock.patch.object(install, "choose_alps_extras",
+                                      side_effect=lambda ctx: order.append("choose_alps_extras")),
+                    mock.patch.object(Software, "stage_software", side_effect=lambda: order.append("stage_software")),
+                    mock.patch.object(Software, "stage_klipperscreen",
+                                      side_effect=lambda: order.append("stage_klipperscreen") or True),
+                    mock.patch.object(EnvChecks, "check_tools", side_effect=lambda need, after: order.append("tools")),
+                    mock.patch.object(EnvChecks, "check_hw_requirements", side_effect=lambda h: order.append("hwreq")),
+                    mock.patch.object(install.HardwareDetector, "detect", return_value=hw),
+                    mock.patch.object(install.os, "geteuid", return_value=1000)]
+        with contextlib.ExitStack() as st:
+            for p in patches:
+                st.enter_context(p)
+            rc = install.run(c)
+        self.assertEqual(rc, 0)
+        self.assertGreater(order.index("choose_alps_extras"), order.index("print_plan"))
+        self.assertLess(order.index("choose_alps_extras"), order.index("stage_autopa"))
 
 
 class TestMain(Base):

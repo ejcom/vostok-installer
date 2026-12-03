@@ -205,6 +205,12 @@ $ install_vostok.sh --help
   --skip-software       не ставить пакеты/KIAUH/Klipper/Moonraker/Fluidd (уже стоят)
   --skip-klipperscreen  не ставить KlipperScreen (сенсорный экран): репозиторий и его штатный скрипт установки
                         (отдельный этап, --skip-software его не пропускает)
+  --autopa              установить AutoPA - автоматическую калибровку Pressure Advance по тензодатчику ALPS
+                        (сторонний компонент, статус experimental; только при датчиках ALPS, иначе отказ)
+  --no-autopa           не устанавливать AutoPA и не спрашивать про него
+  --alps-display        показывать вес с датчиков ALPS в строке статуса Fluidd и KlipperScreen
+                        (только при датчиках ALPS, иначе отказ)
+  --no-alps-display     не включать показания ALPS и не спрашивать про них
   --skip-flash          не прошивать MCU
   --skip-config         не трогать конфиг принтера
   --skip-button         не ставить кнопку обновления в Fluidd
@@ -227,7 +233,7 @@ $ install_vostok.sh --help
   -V, --version         показать версию установщика
   -h, --help            эта справка
 
-Переменные окружения: PRINTER_DATA, KLIPPER_DIR, KATAPULT_DIR, KIAUH_DIR, KS_DIR, CAN_IFACE (can0).
+Переменные окружения: PRINTER_DATA, KLIPPER_DIR, KATAPULT_DIR, KIAUH_DIR, KS_DIR, CAN_IFACE (can0), AUTOPA_DIR.
 $ install_vostok.sh -V
 # rc=0
 VOSTOK installer 1.3a
@@ -257,6 +263,12 @@ $ install_vostok.sh --no-such-option
   --skip-software       не ставить пакеты/KIAUH/Klipper/Moonraker/Fluidd (уже стоят)
   --skip-klipperscreen  не ставить KlipperScreen (сенсорный экран): репозиторий и его штатный скрипт установки
                         (отдельный этап, --skip-software его не пропускает)
+  --autopa              установить AutoPA - автоматическую калибровку Pressure Advance по тензодатчику ALPS
+                        (сторонний компонент, статус experimental; только при датчиках ALPS, иначе отказ)
+  --no-autopa           не устанавливать AutoPA и не спрашивать про него
+  --alps-display        показывать вес с датчиков ALPS в строке статуса Fluidd и KlipperScreen
+                        (только при датчиках ALPS, иначе отказ)
+  --no-alps-display     не включать показания ALPS и не спрашивать про них
   --skip-flash          не прошивать MCU
   --skip-config         не трогать конфиг принтера
   --skip-button         не ставить кнопку обновления в Fluidd
@@ -279,7 +291,7 @@ $ install_vostok.sh --no-such-option
   -V, --version         показать версию установщика
   -h, --help            эта справка
 
-Переменные окружения: PRINTER_DATA, KLIPPER_DIR, KATAPULT_DIR, KIAUH_DIR, KS_DIR, CAN_IFACE (can0).
+Переменные окружения: PRINTER_DATA, KLIPPER_DIR, KATAPULT_DIR, KIAUH_DIR, KS_DIR, CAN_IFACE (can0), AUTOPA_DIR.
 ОШИБКА: неизвестная опция: --no-such-option
 @@@@ CASE help/update_klipper_mcu
 $ update_klipper_mcu.sh --help

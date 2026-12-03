@@ -60,17 +60,21 @@ class TestEnv(Sandbox):
         self.assertEqual(e.kiauh_repo_url, "https://github.com/dw-0/kiauh")
         self.assertEqual((e.ks_dir, e.klipperscreen_repo_url),
                          ("/home/u/KlipperScreen", "https://github.com/KlipperScreen/KlipperScreen"))
+        self.assertEqual((e.autopa_dir, e.autopa_repo_url),
+                         ("/home/u/autopa", "https://github.com/G0BL1N/autopa.git"))
         self.assertEqual((e.min_free_mb, e.min_mem_mb), (2048, 1024))
         self.assertEqual(str(e.log_file), "/home/u/printer_data/logs/vostok_install.log")
         self.assertEqual(str(e.devices_file), str(INSTALLER / "devices.tsv"))
         e = host.Env.from_environ({"HOME": "/h", "PRINTER_DATA": "/p", "LOG_FILE": "/l.log", "DEVICES_FILE": "/d.tsv",
                                    "MOONRAKER_DIR": "/m", "KLIPPER_BRANCH": "b", "MIN_FREE_MB": "5", "KERNEL_CONFIG": "/k",
                                    "BYID_DIR": "/b", "CAN_IFACE": "can1", "KS_DIR": "/ks",
-                                   "KLIPPERSCREEN_REPO_URL": "https://example.invalid/KlipperScreen"})
+                                   "KLIPPERSCREEN_REPO_URL": "https://example.invalid/KlipperScreen",
+                                   "AUTOPA_DIR": "/ap", "AUTOPA_REPO_URL": "https://example.invalid/autopa"})
         self.assertEqual((str(e.log_file), str(e.devices_file), e.moonraker_dir, e.klipper_branch, e.min_free_mb,
                           e.kernel_config, e.byid_dir, e.can_iface),
                          ("/l.log", "/d.tsv", "/m", "b", 5, "/k", "/b", "can1"))
         self.assertEqual((e.ks_dir, e.klipperscreen_repo_url), ("/ks", "https://example.invalid/KlipperScreen"))
+        self.assertEqual((e.autopa_dir, e.autopa_repo_url), ("/ap", "https://example.invalid/autopa"))
         self.assertEqual(e.cfg.log_file, "/l.log")
 
     def test_results_prev_keys(self):

@@ -147,6 +147,22 @@ def _(ctx):
                                   "--heads-flash", "can", "-y"])
 
 
+@case("install/dry_alps_extras")
+def _(ctx):
+    """Необязательные компоненты при ALPS по флагам: dry-run строки обёрток и развёрнутый пункт 3 итога."""
+    ctx.run("install_vostok.sh", ["--dry-run", "--main", "h723", "--heads", "none", "--alps", "2", "-y",
+                                  "--autopa", "--alps-display", "--skip-software", "--skip-flash", "--skip-config",
+                                  "--skip-button", "--skip-theme", "--skip-klipperscreen"])
+
+
+@case("install/dry_autopa_no_alps")
+def _(ctx):
+    """Позитивный флаг без датчиков ALPS: отказ до вопросов (детерминированно и в dry-run)."""
+    ctx.run("install_vostok.sh", ["--dry-run", "--main", "h723", "--heads", "none", "--alps", "0", "-y", "--autopa",
+                                  "--skip-software", "--skip-flash", "--skip-config", "--skip-button",
+                                  "--skip-theme", "--skip-klipperscreen"])
+
+
 @case("install/dry_main_flash_katapult")
 def _(ctx):
     ctx.run("install_vostok.sh", ["--dry-run", "--main", "h723", "--heads", "none", "--alps", "0",
