@@ -52,6 +52,12 @@ USAGE = """\
   --skip-software       не ставить пакеты/KIAUH/Klipper/Moonraker/Fluidd (уже стоят)
   --skip-klipperscreen  не ставить KlipperScreen (сенсорный экран): репозиторий и его штатный скрипт установки
                         (отдельный этап, --skip-software его не пропускает)
+  --autopa              установить AutoPA - автоматическую калибровку Pressure Advance по тензодатчику ALPS
+                        (сторонний компонент, статус experimental; только при датчиках ALPS, иначе отказ)
+  --no-autopa           не устанавливать AutoPA и не спрашивать про него
+  --alps-display        показывать вес с датчиков ALPS в строке статуса Fluidd и KlipperScreen
+                        (только при датчиках ALPS, иначе отказ)
+  --no-alps-display     не включать показания ALPS и не спрашивать про них
   --skip-flash          не прошивать MCU
   --skip-config         не трогать конфиг принтера
   --skip-button         не ставить кнопку обновления в Fluidd
@@ -74,7 +80,7 @@ USAGE = """\
   -V, --version         показать версию установщика
   -h, --help            эта справка
 
-Переменные окружения: PRINTER_DATA, KLIPPER_DIR, KATAPULT_DIR, KIAUH_DIR, KS_DIR, CAN_IFACE (can0).
+Переменные окружения: PRINTER_DATA, KLIPPER_DIR, KATAPULT_DIR, KIAUH_DIR, KS_DIR, CAN_IFACE (can0), AUTOPA_DIR.
 """
 
 SKIP_BOARD_VALUES = ("alps", "alps0", "alps1", "main", "heads")
@@ -86,7 +92,10 @@ _CONF_VALUE_OPTS = {"--main": "main", "--heads": "heads", "--h36": "heads", "--c
 _FLAGS = {"--only-detect": "only_detect", "--dry-run": "dry_run", "--skip-software": "skip_software",
           "--skip-flash": "skip_flash", "--skip-config": "skip_config", "--skip-button": "skip_button",
           "--skip-theme": "skip_theme", "--skip-klipperscreen": "skip_klipperscreen", "--reflash": "reflash",
-          "--check-can": "check_can", "--upgrade": "upgrade"}
+          "--check-can": "check_can", "--upgrade": "upgrade",
+          "--autopa": "autopa", "--alps-display": "alps_display"}
+# явный отказ от необязательного компонента (пара с --autopa/--alps-display: оба сразу - ошибка)
+_NEG_FLAGS = {"--no-autopa": "no_autopa", "--no-alps-display": "no_alps_display"}
 
 
 def _echo(text: str) -> None:
@@ -147,6 +156,8 @@ def parse_args(argv: Sequence[str], env: Env, reg: Registry) -> Optional[Options
             return None
         elif a in _FLAGS:
             setattr(o, _FLAGS[a], True)
+        elif a in _NEG_FLAGS:
+            setattr(o, _NEG_FLAGS[a], True)
         elif a in ("-y", "--yes"):
             o.yes = True
         elif a in ("-V", "--version"):
@@ -174,6 +185,10 @@ def parse_args(argv: Sequence[str], env: Env, reg: Registry) -> Optional[Options
         raise VostokError("--alps-flash: dfu или katapult")
     if o.conf.alps not in ("", "0", "1", "2"):
         raise VostokError("--alps: 0, 1 или 2")
+    if o.autopa and o.no_autopa:
+        raise VostokError("--autopa и --no-autopa заданы вместе")
+    if o.alps_display and o.no_alps_display:
+        raise VostokError("--alps-display и --no-alps-display заданы вместе")
     for b in o.skip_boards:
         if b not in SKIP_BOARD_VALUES:
             raise VostokError("--skip-board: alps, alps0, alps1, main или heads")
@@ -260,6 +275,34 @@ def choose_alps_flash(ctx: InstallContext) -> None:
     if res.alps_way == "katapult":
         ui.info("ALPS: katapult по DFU, затем Klipper через katapult. Если katapult уже на плате (прошлая попытка), "
                 "на запросе DFU ответьте s.")
+
+
+AUTOPA_QUESTION = ("Установить AutoPA — автоматическую калибровку Pressure Advance по тензодатчику ALPS "
+                   "(сторонний компонент, статус experimental)?")
+ALPS_DISPLAY_QUESTION = "Показывать вес на датчиках ALPS в строке статуса Fluidd и KlipperScreen?"
+
+
+def alps_present(ctx: InstallContext) -> bool:
+    """ALPS есть или ожидаются: подключены сейчас (определены при запуске или заданы --alps)
+    либо уже прописаны в printer.cfg ([mcu alps]/[mcu alps_t1])."""
+    return ctx.hw.alps_count > 0 or any(ctx.res.alps_expected)
+
+
+def choose_alps_extras(ctx: InstallContext) -> None:
+    """Необязательные компоненты при ALPS: AutoPA и показания на экранах. Оба по умолчанию выключены:
+    без флагов - вопрос в терминале (умолчание «нет»), с -y или без tty - молча выключено,
+    --no-autopa/--no-alps-display - выключено без вопроса.
+    Позитивный флаг без ALPS - ошибка; проверка до вопросов, чтобы dry-run тоже был детерминированным."""
+    o = ctx.opts
+    if (o.autopa or o.alps_display) and not alps_present(ctx) and o.conf.alps in ("", "0"):
+        flag = "--autopa" if o.autopa else "--alps-display"
+        raise VostokError("%s: датчики ALPS не найдены (укажите --alps 1 или 2)" % flag)
+    if o.only_detect or ctx.dry or ui.opts.yes or not ui.have_tty() or not alps_present(ctx):
+        return
+    if not o.autopa and not o.no_autopa and ui.ask_yn(AUTOPA_QUESTION, "n"):
+        o.autopa = True
+    if not o.alps_display and not o.no_alps_display and ui.ask_yn(ALPS_DISPLAY_QUESTION, "n"):
+        o.alps_display = True
 
 
 def print_plan(ctx: InstallContext) -> None:
@@ -769,6 +812,60 @@ def stage_theme(ctx: InstallContext) -> None:
             _restart_ks(ctx)
 
 
+def _stage_alps_extra(ctx: InstallContext, on: bool, title: str, script: str, warn_text: str) -> None:
+    """Необязательный этап при ALPS: вызов обёртки подпроцессом (как stage_theme, с -y: обёртка сама
+    перезапускает Klipper). Выключен - молча; сбой - предупреждение и «с замечаниями», установка идёт дальше."""
+    d = ctx.env.install_dir
+    if not on:
+        return
+    ui.step(title)
+    if ctx.dry:
+        ui.info("[dry-run] %s/%s -y" % (d, script))
+        return
+    env = {"PRINTER_DATA": str(ctx.env.conf_env.printer_data), "KLIPPER_DIR": ctx.env.klipper_dir,
+           "KLIPPY_ENV": ctx.env.klippy_env, "AUTOPA_DIR": ctx.env.autopa_dir}
+    if ctx.runner.run([str(d / script), "-y"], check=False, tee=True, env=env).returncode != 0:
+        ui.warn(warn_text % d)
+        ctx.finish_rc = 1
+
+
+def stage_autopa(ctx: InstallContext) -> None:
+    """AutoPA: клон G0BL1N/autopa, extra в Klipper, nginx, [autopa] - делает обёртка install_autopa.sh."""
+    _stage_alps_extra(ctx, ctx.opts.autopa, "AutoPA (калибровка Pressure Advance по ALPS)", "install_autopa.sh",
+                      "AutoPA установить не удалось; позже: %s/install_autopa.sh или меню -> AutoPA")
+
+
+def stage_alps_display(ctx: InstallContext) -> None:
+    """Показания ALPS (вес в строке статуса Fluidd и KlipperScreen): alps_display.cfg - обёртка install_alps_display.sh."""
+    _stage_alps_extra(ctx, ctx.opts.alps_display, "Показания ALPS в Fluidd и KlipperScreen", "install_alps_display.sh",
+                      "показания ALPS включить не удалось; позже: %s/install_alps_display.sh или меню -> Показания ALPS")
+
+
+def _alps_summary(ctx: InstallContext) -> str:
+    """Пункт 3 итога: при ALPS - развёрнутый блок (зонд / показания / тарировка / AutoPA),
+    иначе прежняя короткая строка. Строки «по желанию» - только когда компонент не включён."""
+    d = ctx.env.install_dir
+    if not alps_present(ctx):
+        return ("  3. ALPS: добавьте [static_pwm_clock]/[load_cell_probe] (см. документацию ALPS) и выполните "
+                "LOAD_CELL_CALIBRATE.")
+    if ctx.opts.alps_display:
+        disp = "включены - ALPS_WATCH_START / ALPS_WATCH_STOP"
+    else:
+        disp = "по желанию - %s/install_alps_display.sh или меню -> Показания ALPS" % d
+    if ctx.opts.autopa:
+        autopa = "установлен - http://<адрес принтера>/autopa/"
+    else:
+        autopa = "по желанию - %s/install_autopa.sh или меню -> AutoPA" % d
+    return ("  3. ALPS:\n"
+            "     - зонд: раскомментируйте блок [static_pwm_clock alps_clk]/[load_cell_probe] в electronics_*.cfg и "
+            "выполните LOAD_CELL_CALIBRATE (зонд и показания на одном датчике вместе не работают);\n"
+            "     - показания в строке статуса Fluidd/KlipperScreen: %s;\n"
+            "       пока у [load_cell ...] нет reference_tare_counts, показаний не будет: ALPS_TARE обнуляет до "
+            "перезапуска (число из ответа впишите в reference_tare_counts) или LOAD_CELL_CALIBRATE LOAD_CELL=alps_t0 "
+            "(сохранит сам);\n"
+            "     - AutoPA: %s." % (disp, autopa))
+
+
 def print_summary(ctx: InstallContext) -> None:
     hw, res, env = ctx.hw, ctx.res, ctx.env
     gen_used = ctx.cfgr is not None and ctx.cfgr.gen is not None
@@ -784,10 +881,10 @@ def print_summary(ctx: InstallContext) -> None:
 Что осталось сделать вручную:
   1. %s
   2. Проверить термисторы голов: возьмите термистор пальцами, температура должна расти у нужной головы (иначе поменяйте %s и %s местами).
-  3. ALPS: добавьте [static_pwm_clock]/[load_cell_probe] (см. документацию ALPS) и выполните LOAD_CELL_CALIBRATE.
+%s
   4. Fluidd: ⏻ (вверху справа) -> mcu-update -> Start обновляет Klipper и прошивки всех MCU.
   5. Конфиг можно перенастроить отдельно, без переустановки (драйверы, другая проводка, модули вроде chamber_heater.cfg): %s/configure_vostok.sh
-  6. Если у вашей платы другой кварц или смещение загрузчика, настройте configs/*.config через make menuconfig KCONFIG_CONFIG=...""" % (first, hw.head_mcu[0], hw.head_mcu[1], d))
+  6. Если у вашей платы другой кварц или смещение загрузчика, настройте configs/*.config через make menuconfig KCONFIG_CONFIG=...""" % (first, hw.head_mcu[0], hw.head_mcu[1], _alps_summary(ctx), d))
     cf.print_pinouts(ctx.reg, hw)
     if hw.heads != "none" and res.heads_way == "dfu":
         ui.warn("Платы голов прошиты на столе, canbus_uuid получены по UID чипов и на шине НЕ проверены.")
@@ -1037,6 +1134,7 @@ def run(ctx: InstallContext) -> int:
             if not ui.ask_yn("Продолжить с этим планом?", "y"):
                 ui.info("отменено")
                 return 0
+        choose_alps_extras(ctx)
 
         if need_flash:
             stage_can(env, o, ctx.hw, ctx.runner)
@@ -1054,6 +1152,8 @@ def run(ctx: InstallContext) -> int:
             stage_button(ctx)
         if not o.skip_theme:
             stage_theme(ctx)
+        stage_autopa(ctx)
+        stage_alps_display(ctx)
         print_summary(ctx)
         return ctx.finish_rc
 
