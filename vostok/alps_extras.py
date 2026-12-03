@@ -768,10 +768,8 @@ class AlpsDisplay:
         в пользовательской части KlipperScreen.conf, до машинного блока #~#. enable - Jinja2 самого
         KlipperScreen: пункт прячет себя, когда показания в конфиге не настроены."""
         conf = os.path.join(self.o.printer_data, "config", "KlipperScreen.conf")
-        try:
-            with open(conf, encoding="utf-8") as f:
-                text = f.read()
-        except OSError:
+        text = _read_file(conf)
+        if text is None:
             ui.info("KlipperScreen.conf нет (%s): пункт меню «ALPS» не добавляю -"
                     " макросы ALPS_* доступны и без него" % conf)
             return
