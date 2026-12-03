@@ -72,7 +72,7 @@ passes `-y`: after a flashing failure the installer shows the retry menu instead
 skipping the board.
 
 With one or two ALPS sensors chosen, the stage checklist gains two more unticked checkboxes —
-“AutoPA — PA calibration (third-party)” and “ALPS readings in the status line” (with ALPS=0 they
+“AutoPA — PA calibration (third-party)” and “ALPS readings in the sensors card” (with ALPS=0 they
 are absent). Both are off by default, the installer asks about them in the terminal itself; an
 unticked box passes `--no-autopa` / `--no-alps-display` — an explicit refusal without a question.
 The “AutoPA” and “ALPS readings” items under “Themes & services” are visible only when

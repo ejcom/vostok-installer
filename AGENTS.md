@@ -25,7 +25,8 @@ install_fluidd_button.sh     # Сервис mcu-update для меню пита�
 install_fluidd_theme.sh      # Тема Fluidd в стиле K3D VOSTOK.
 install_klipperscreen_theme.sh  # Тема KlipperScreen.
 install_autopa.sh            # AutoPA: клон G0BL1N/autopa, секция [autopa] и рестарт Klipper (при ALPS).
-install_alps_display.sh      # Показания ALPS: alps_display.cfg из templates/ и [include] в printer.cfg (при ALPS).
+install_alps_display.sh      # Показания ALPS: alps_display.cfg из templates/, [include] в printer.cfg и
+                             # симлинк extras/load_cell_sensor.py в klippy/extras (при ALPS).
 vostok_menu.sh               # Полноэкранное меню установщика (whiptail/dialog): мастера, прошивка, темы, диагностика; ru/en.
 mcu-update.service.in        # Шаблон systemd-юнита кнопки (@SCRIPT@, @USER@, @HOME@, @PRINTER_DATA@, @FLASH_ARGS@).
 vostok/                      # Вся логика на Python: `python3 -m vostok <install|update|configure|button|theme|ks-theme|menu>`.
@@ -33,6 +34,7 @@ vostok/menu/                 # Меню: окна (whiptail/dialog), i18n ru/en,
 boards/                      # Реестр плат (*.board: чип, пины CAN, VERIFIED, PINOUT, TEMPLATE, алиасы).
 configs/                     # Конфиги сборки Klipper и katapult (configs/katapult/); менять через tools/gen_configs.py.
 templates/                   # Генератор конфига электроники: пустой шаблон, пресеты плат (boards/), драйверы (drivers/); шаблон показаний ALPS (alps_display.cfg).
+extras/                      # Модуль Klipper load_cell_sensor.py (наш, MIT): вес ALPS как temperature_sensor; stdlib, без относительных импортов (грузится симлинком и тестами по пути).
 tools/                       # gen_configs.py (конфиги сборки по реестру), gen_electronics.py (обёртка над vostok/electronics.py).
 pinouts/                     # Картинки распиновки + SOURCES.tsv (источник, лицензия, sha256).
 tests/                       # Юнит-тесты и golden-эталоны вывода (tests/golden/, tests/run_golden.sh).

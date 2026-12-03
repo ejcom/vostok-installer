@@ -41,7 +41,7 @@ cd vostok-installer
 
 Эти две команды отличаются только датчиками ALPS (`--alps 2` прошивает оба и добавляет в `printer.cfg` секции `[mcu alps]` и `[mcu alps_t1]`, первым подключайте датчик левой головы). `-y` отвечает на все вопросы установщика, но пароль `sudo` и Enter на шагах с платами (перевести в DFU, выйти из DFU и отключить USB) — по-прежнему вручную. Если ваша сборка отличается от стока (другие платы, драйверы, подогрев термокамеры), запускайте установщик с вопросами или добавьте нужные опции из раздела [Установка](docs/install.md).
 
-По желанию (только при датчиках ALPS): AutoPA — автоматическая калибровка Pressure Advance, и показания веса датчиков в строке статуса Fluidd и KlipperScreen — флаги `--autopa` / `--alps-display` при установке, команды `./install_autopa.sh` / `./install_alps_display.sh` на готовом принтере или пункты меню „Темы и сервисы“ ([подробнее](docs/autopa.md)).
+По желанию (только при датчиках ALPS): AutoPA — автоматическая калибровка Pressure Advance, и показания веса датчиков в секции датчиков Fluidd и KlipperScreen (подпись «°C» зашита во фронтах) — флаги `--autopa` / `--alps-display` при установке, команды `./install_autopa.sh` / `./install_alps_display.sh` на готовом принтере или пункты меню „Темы и сервисы“ ([подробнее](docs/autopa.md)).
 
 Главные платы: Octopus Pro (H723 — проверена; F446, F429), Manta M8P (v2.0 — проверена), Fysetc Spider, FLY-C8, Octopus (не Pro) и Max EZ, Kraken, LDO Leviathan, FLY Super8 / Super8 Pro, MKS Monster8 V2; выбор — `--main <id>`, список — `./install_vostok.sh --list-boards`. ⚠️ Остальные платы пока **не проверены на железе**; список непроверенного: [docs/hardware.md](docs/hardware.md#главные-платы).
 
@@ -56,7 +56,7 @@ cd vostok-installer
 | [Полноэкранное меню](docs/menu.md) | `vostok_menu.sh`: установка, прошивка, темы и диагностика в виде меню (ru/en) |
 | [Настройка конфига](docs/configure.md) | `configure_vostok.sh` отдельно от установки; полное описание: [CONFIGURATOR.md](CONFIGURATOR.md) |
 | [Тема Fluidd и KlipperScreen](docs/theme.md) | оформление Fluidd и сенсорного экрана в стиле K3D VOSTOK |
-| [AutoPA и показания ALPS](docs/autopa.md) | по желанию при датчиках ALPS: AutoPA — автоматическая калибровка Pressure Advance, и вес на датчиках в строке статуса Fluidd и KlipperScreen |
+| [AutoPA и показания ALPS](docs/autopa.md) | по желанию при датчиках ALPS: AutoPA — автоматическая калибровка Pressure Advance, и вес на датчиках в секции датчиков Fluidd и KlipperScreen |
 | [Кнопка обновления](docs/update-button.md) | обновление Klipper и прошивок плат из Fluidd |
 | [Если прошивка не удалась](docs/troubleshooting.md) | повтор, DFU, CAN, ручная прошивка |
 | [Параметры сборки прошивок](docs/build-configs.md) | `configs/`, `devices.tsv` |
@@ -76,4 +76,4 @@ cd vostok-installer
 - картинки распиновки (`pinouts/`) принадлежат производителям плат и лежат здесь с указанием источника; лицензии в их репозиториях не указаны (см. [`pinouts/SOURCES.tsv`](pinouts/SOURCES.tsv));
 - шрифт Tektur (`klipperscreen-theme/fonts/`) — SIL Open Font License 1.1 (см. `OFL.txt` рядом с ним);
 - `configs/*.config` и `templates/*.cfg` — производные от конфигов Klipper и vostok_configuration; на них распространяются лицензии исходных репозиториев.
-- AutoPA (ставит `install_autopa.sh`) — сторонний проект [G0BL1N/autopa](https://github.com/G0BL1N/autopa) под лицензией AGPL-3.0: его код не входит в установщик, скрипт только клонирует репозиторий в `~/autopa`. Шаблон `templates/alps_display.cfg` сделан по мотивам конфигурации VOSTOK.
+- AutoPA (ставит `install_autopa.sh`) — сторонний проект [G0BL1N/autopa](https://github.com/G0BL1N/autopa) под лицензией AGPL-3.0: его код не входит в установщик, скрипт только клонирует репозиторий в `~/autopa`. Шаблон `templates/alps_display.cfg` сделан по мотивам конфигурации VOSTOK; модуль Klipper `extras/load_cell_sensor.py` (ставится симлинком `klippy/extras/load_cell_sensor.py`) — часть установщика, лицензия MIT.

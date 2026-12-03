@@ -60,53 +60,84 @@ and Klipper. The code (`~/autopa`) and `numpy` in `klippy-env` stay: `rm -rf ~/a
 
 ## ALPS readings on displays
 
-`./install_alps_display.sh` writes an `alps_display.cfg` file (the installer template) into the
-config directory and connects it in `printer.cfg` (`[include alps_display.cfg]`): the
-`[static_pwm_clock …]`/`[load_cell alps_t0]` sections (and `alps_t1` for the second sensor — the
-sensors are detected by `[mcu alps]`/`[mcu alps_t1]` in `printer.cfg`) and the macros. The
-enabled readout sends `M117 ALPS T0: … g | T1: … g` once a second: the line is visible in the
-Fluidd status card and on the KlipperScreen main screen while printing. The macros `ALPS_READ`
-(one-shot read), `ALPS_TARE`, `ALPS_WATCH_START`, `ALPS_WATCH_STOP` and `ALPS_WATCH_TOGGLE` are
-available in the KlipperScreen macro panel.
+`./install_alps_display.sh` makes the ALPS sensor weight (in grams) visible in the frontends'
+**sensors area** — next to the temperatures: the Fluidd thermal card and the KlipperScreen
+temperature panel. Neither Fluidd nor KlipperScreen understands `[load_cell]`, so the weight is
+served as a “temperature”: the installer writes an `alps_display.cfg` file (the
+`templates/alps_display.cfg` template) with the `[static_pwm_clock …]`/`[load_cell alps_t0]`
+and `alps_t1` sections (the number of sensors is taken from `printer.cfg`), the
+`[temperature_sensor alps_t0]` wrappers with `sensor_type: load_cell_sensor` and the
+`ALPS_TARE` macro, adds `[include alps_display.cfg]`, and symlinks the Klipper module
+`load_cell_sensor.py` into `klippy/extras/` (the file lives in the installer's `extras/`
+directory; the Klipper directory is `--klipper-dir`, `~/klipper` by default). The module reads
+the source's `force_g` twice a second and serves it as the sensor value. Klipper is restarted
+with a `ready` check and the same rollback question.
 
-The command also adds an **«ALPS»** item to the KlipperScreen main menu (a block in the user part of
-`KlipperScreen.conf`, before the machine `#~#` block; removed by `--uninstall`): a sub-menu with
-"Show weight" (`ALPS_WATCH_START`), "Hide weight" (`ALPS_WATCH_STOP`) and "Zero the sensors"
-(`ALPS_TARE`, with a confirmation). The item is only visible when the readings are configured —
-its `enable` checks for `load_cell alps_t0` among the printer config sections. If
-`KlipperScreen.conf` does not exist yet, the item is not added (the macros work without it);
-KlipperScreen is restarted for the item to appear.
+The frontends label the value with “°C” — this text is hard-coded in Fluidd and KlipperScreen
+itself and cannot be changed: “Alps T0 25.3°C” means 25.3 grams, “-273.2°C” means no data (the
+sensor is not calibrated or not tared — see “Calibration”). The temperature graph is shared:
+the weight curve divides the axis with the temperatures (in KlipperScreen the axis is
+0…max_temp), so do not set `min_temp`/`max_temp` on these sensors — they are ignored, and
+“-273.2” squashes the graph until the sensors are calibrated. To hide a sensor: in Fluidd —
+thermal card settings; in KlipperScreen — `hidden_sensors` in the `[printer <name>]` section of
+`KlipperScreen.conf`.
 
-Until a sensor is calibrated, the line shows a dash «—» instead of the weight.
+If Klipper is reinstalled on top (for example via KIAUH), the
+`klippy/extras/load_cell_sensor.py` symlink disappears and Klipper does not start with the
+`sensor_type: load_cell_sensor` sections (“Unable to load module 'load_cell_sensor'”): run
+`./install_alps_display.sh` again — the symlink comes back.
+
+**Readings and the probe together.** On one sensor, `[load_cell]` and `[load_cell_probe]`
+cannot work at the same time (SPI/DataReady pins cannot be shared), so the source is chosen
+automatically: if the probe is enabled on the sensor's board, no own `[load_cell]` is written —
+the weight is taken from the probe (`load_cell_probe: True`); otherwise a regular `[load_cell]`
+is written. If `[load_cell]` sections are already defined manually in the config, the sensor
+blocks are not duplicated — only the wrappers are installed (plus the enabler section and the
+macro, if missing). For probe-sourced readings its section needs both `counts_per_gram` **and**
+`reference_tare_counts`, otherwise “-273.2”. Pin conflicts with other config — a list and a
+question.
+
+A repeated run brings `alps_display.cfg` to the current template (the previous copy is saved
+as `.bak-<date>`); if the file already matches — “файл уже актуален” (the file is up to date),
+nothing is written. A `SAVE_CONFIG` block inside the file (if you moved it there by hand)
+survives the rewrite. A foreign `alps_display.cfg` is not overwritten without `--force`. A
+main-menu item “ALPS — обнулить датчики” (tare the sensors, `ALPS_TARE` with a confirmation) is
+added to the user part of `KlipperScreen.conf` (before the machine `#~#` block); it is visible
+only while the `ALPS_TARE` macro exists in the config (probe-only setups have no macro), and
+KlipperScreen restarts itself.
 
 ### Calibration
 
-The zeros are individual per sensor, so the template ships without them. Two ways:
+The zeros are per-sensor, so `counts_per_gram`/`reference_tare_counts` are commented out in the
+template — and for a reason: `SAVE_CONFIG` refuses to save a parameter that is already set in
+an included file (the “conflicts with included value” error), so with an active
+`counts_per_gram` in `alps_display.cfg` the `SAVE_CONFIG` calibration path does not work. Two
+options:
 
-- `LOAD_CELL_CALIBRATE LOAD_CELL=alps_t0` (and `alps_t1` for the right one) — calibration with a
-  known weight: Klipper writes `counts_per_gram` and `reference_tare_counts` into the
-  `SAVE_CONFIG` block of `printer.cfg` itself — the preferred way;
-- `ALPS_TARE` — zero without weights; the tare lives until Klipper restarts and does not enable
-  the status-line readings by itself. The number from the `LOAD_CELL_TARE` reply can be entered
-  into `reference_tare_counts` in `alps_display.cfg` by hand — then the readings appear.
+- `LOAD_CELL_CALIBRATE LOAD_CELL=alps_t0` (and `alps_t1` for the right head) — calibration with
+  a known weight: `TARE`, `CALIBRATE GRAMS=…`, `ACCEPT`, `SAVE_CONFIG` — Klipper writes
+  `counts_per_gram` and `reference_tare_counts` into the `SAVE_CONFIG` block of `printer.cfg`
+  (not this file!) — the preferred path;
+- `ALPS_TARE` — zero the sensors without weights: the readings appear immediately, but the
+  tare lives until the next Klipper restart. Put the number from the `LOAD_CELL_TARE` answer
+  into `printer.cfg` **after** `[include alps_display.cfg]` (an override — the last value
+  wins; do not repeat the `sensor_type` line):
 
-The file is written by the command in one run; another run rewrites our file (the old one is kept
-as `.bak-<date>`); a foreign file with the same name is not overwritten without `--force`. A value
-entered into the file by hand is lost on a rewrite (take it from the `.bak-<date>` copy); a value
-saved by `LOAD_CELL_CALIBRATE` lives in `SAVE_CONFIG` and is safe. If the readings are already
-configured by hand (an active `[load_cell alps_t0]` in `printer.cfg`, the include not connected
-yet), the command changes nothing and tells you how to move the block into `alps_display.cfg`.
+      [load_cell alps_t0]
+      counts_per_gram: 138
+      reference_tare_counts: <number>
 
-The readings and the probe do not work together on one sensor (`[load_cell]` and
-`[load_cell_probe]` share the SPI/DataReady pins, Klipper does not start with such a config):
-with the probe enabled the command refuses with an explanation; if connecting the file would
-conflict with other pins, the list is shown and a confirmation asked. Enabling the probe later —
-Klipper falls at startup: remove one of the two.
+With two sensors, the AutoPA sensor is the last one tared: before calibrating a specific head
+run `LOAD_CELL_TARE LOAD_CELL=alps_t0` or `alps_t1` (the installer reminds about this in the
+summary).
 
-Removal: `./install_alps_display.sh --uninstall` comments out `[include alps_display.cfg]`,
-deletes our file and restarts Klipper.
-
----
+Uninstall: `./install_alps_display.sh --uninstall` comments out `[include alps_display.cfg]`,
+deletes our file, removes the KlipperScreen menu item (only its own block), the file's section
+records from the `SAVE_CONFIG` block of `printer.cfg` (without this Klipper does not start: a
+record without its section keeps only the calibration parameters) and the
+`klippy/extras/load_cell_sensor.py` symlink (only ours; a foreign file or symlink is left
+alone), then restarts Klipper (and KlipperScreen if its config was changed). Other `SAVE_CONFIG`
+records (for example `bed_mesh`) are not touched.
 
 The “AutoPA” and “ALPS readings” items under “Themes & services” are visible only with
 `[mcu alps]` in `printer.cfg`: if the items are missing while the sensors are connected — restart
