@@ -11,3 +11,7 @@
 `./install_klipperscreen_theme.sh --uninstall` удаляет тему и шрифт Tektur и возвращает в KlipperScreen тему `material-dark`. Настройки экрана, которые тема записала в `KlipperScreen.conf` (язык, шрифт `small`, отключённое гашение), остаются — их меняют в Настройки на экране KlipperScreen.
 
 Сам KlipperScreen (репозиторий `~/KlipperScreen`, окружение `~/.KlipperScreen-env`, служба), который установщик ставит с версии 1.13, он не удаляет.
+
+`./install_autopa.sh --uninstall` убирает блок `[update_manager autopa]` из `moonraker.conf` и блок `location /autopa/` из сайта nginx (перед правкой копия `.bak-<дата>`, nginx проверяется `nginx -t`), симлинк `~/klipper/klippy/extras/autopa` (чужой каталог или симлинк не трогается) и секцию `[autopa]` из `printer.cfg`, затем перезапускает Moonraker и Klipper. Сам код (`~/autopa`) и numpy в `klippy-env` остаются: `rm -rf ~/autopa` и `~/klippy-env/bin/pip uninstall -y numpy`, если они больше не нужны.
+
+`./install_alps_display.sh --uninstall` закомментирует `[include alps_display.cfg]` в `printer.cfg` и удаляет файл `alps_display.cfg`, если он создан скриптом (чужой файл с тем же именем не трогается), затем перезапускает Klipper. Значение `reference_tare_counts`, вписанное `LOAD_CELL_CALIBRATE` через `SAVE_CONFIG`, остаётся в блоке `SAVE_CONFIG` `printer.cfg`.

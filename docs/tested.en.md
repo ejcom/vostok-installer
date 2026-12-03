@@ -16,6 +16,8 @@ Tested only in `--dry-run` and on copies of the config directory: generating the
 
 ## Not tested on hardware
 
+The ALPS-sensor components (1.15): AutoPA (`install_autopa.sh`, the `--autopa` stage) and the on-screen weight readings (`install_alps_display.sh`, the `--alps-display` stage) — both commands and their stages during a full installation, as well as the “AutoPA” and “ALPS readings” menu items — have been checked only by unit tests, golden references and `--dry-run`; they have not been run on hardware. After a live run, the line about it with the date and conditions will move up to the section above.
+
 Registry boards: Octopus Pro F446 and F429, Manta M8P v1.0 / v1.1, Spider v3.0 H723 / F446, Spider v2.x, FLY-C8, and those added in 1.7: the non-Pro Octopus F446 / F429, Octopus Max EZ, Kraken, LDO Leviathan v1.2, FLY Super8 / Super8 Pro H723, MKS Monster8 V2 and the toolhead boards BTT EBB36/42 v1.0, BTT EBB Gen2, FLY SHT36 v2 / SHT42 (these heads cannot be selected with `--heads` yet, they have no electronics template). For them only the build of the Klipper and katapult configs (`tools/gen_configs.py --check --build`) and `--dry-run` were checked; the parameters come from the manufacturers' documentation. Specifically not verified:
 
 - entering DFU (BOOT/BT0 buttons, the Spider v2.x jumper, `fly-flash` and the FLY-C8 DIP switches) and the whole katapult and Klipper flashing;
