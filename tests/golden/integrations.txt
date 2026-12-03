@@ -40,6 +40,7 @@ $ install_alps_display.sh -y
 подключён [include alps_display.cfg]
 
 == Перезапуск Klipper ==
+Klipper перезапущен, состояние ready
 
 == Проверка показаний ==
 ВНИМАНИЕ: Klipper не видит [load_cell alps_t0]: смотрите klippy.log
@@ -154,6 +155,7 @@ $ install_alps_display.sh -y (повтор)
 [include alps_display.cfg] уже подключён
 
 == Перезапуск Klipper ==
+Klipper перезапущен, состояние ready
 
 == Проверка показаний ==
 ВНИМАНИЕ: Klipper не видит [load_cell alps_t0]: смотрите klippy.log

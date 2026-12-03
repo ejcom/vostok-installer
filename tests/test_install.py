@@ -276,6 +276,14 @@ class TestChooseAlpsExtras(Base):
                 install.choose_alps_extras(c)
             self.assertEqual(str(cm.exception), "%s: датчики ALPS не найдены (укажите --alps 1 или 2)" % flag)
 
+    def test_flag_error_checked_before_only_detect(self):
+        # _alps_flag_error вызывается в run() и в потоке --only-detect (раньше выхода без вопросов)
+        c = self.ctx(alps=0, autopa=True)
+        with self.assertRaises(VostokError):
+            install._alps_flag_error(c)
+        install._alps_flag_error(self.ctx(alps=2, autopa=True))     # ALPS найдены - не бросает
+        install._alps_flag_error(self.ctx(alps=0))                  # без позитивных флагов - не бросает
+
     def test_positive_flag_with_declared_alps_is_ok(self):
         o = Options(autopa=True)
         o.conf.alps = "1"                     # --alps 1 задан явно: доверяем, даже если датчик ещё не в by-id
@@ -899,11 +907,13 @@ class TestAlpsExtraStages(Base):
         self.assertIn("AutoPA установить не удалось; позже: %s/install_autopa.sh или меню -> AutoPA" % d,
                       self.err.getvalue())
         self.assertEqual(self.runner.called(str(d / "install_autopa.sh"), "-y"), 1)
+        self.assertFalse(c.opts.autopa)           # сбой: в итогах не утверждаем «установлено»
         c = self.ctx(alps_display=True)
         self.runner.on((str(d / "install_alps_display.sh"),), 3)
         install.stage_alps_display(c)
         self.assertEqual(c.finish_rc, 1)
         self.assertIn("показания ALPS включить не удалось; позже: %s/install_alps_display.sh" % d, self.err.getvalue())
+        self.assertFalse(c.opts.alps_display)
 
     def test_success_keeps_rc_and_passes_env(self):
         d = self.env.install_dir
@@ -980,6 +990,10 @@ class TestSummary(Base):
                       "ALPS_WATCH_STOP;", t)
         self.assertIn("     - AutoPA: установлен - http://<адрес принтера>/autopa/.", t)
         self.assertNotIn("install_autopa.sh или меню", t)
+        # сбой этапа: флаг сброшен stage'ем - в итогах «по желанию», а не «установлен»
+        c.opts.autopa = False
+        install.print_summary(c)
+        self.assertIn("     - AutoPA: по желанию - %s/install_autopa.sh или меню -> AutoPA." % d, self.text())
 
 
 class TestCheckCan(Base):

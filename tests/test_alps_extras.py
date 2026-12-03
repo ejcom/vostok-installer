@@ -316,6 +316,16 @@ class AutopaTest(Base):
             rc, out, err = self.call(self.autopa(uninstall=True).run)
         self.assertIn("не симлинк, не удаляю", err)
         self.assertTrue(d.is_dir())
+        # симлинк на чужую копию (не в AUTOPA_DIR) - не трогаем
+        (d / "x.py").unlink()
+        d.rmdir()
+        foreign = self.kl / "foreign-autopa"
+        foreign.mkdir()
+        os.symlink(str(foreign), str(d))
+        with self.moon():
+            rc, out, err = self.call(self.autopa(uninstall=True).run)
+        self.assertIn("а не в", err)
+        self.assertTrue(d.is_symlink())
 
     def test_clone_failure(self):
         self.runner.on(("git", "clone"), rc=128)
@@ -370,6 +380,45 @@ class AutopaTest(Base):
         self.assertEqual(rc, 0)
         self.assertIn("нет блока autopa", err)
         self.assertNotIn(("systemctl", "restart", "moonraker"), self.runner.systemctl_calls)
+
+    def test_moonraker_dry_run_is_a_plan_not_a_warn(self):
+        # в dry-run install.sh ещё не запускался: блока может и не быть - план, а не предупреждение
+        self.fake_clone(moon_block=False)
+        rc, out, err = self.call(self.autopa(dry_run=True).run)
+        self.assertIn("install.sh добавит блок [update_manager autopa]", out)
+        self.assertNotIn("нет блока autopa", err)
+
+    def test_no_nginx_no_web_line(self):
+        self.fake_clone()
+        with self.moon(statuses={"/printer/objects/query?autopa": {"autopa": {}}}):
+            rc, out, err = self.call(self.autopa(nginx=False).run)
+        self.assertEqual(rc, 0)
+        self.assertNotIn("Веб-интерфейс", out)
+        i = next(i for i, c in enumerate(self.runner.calls)
+                 if c[:2] == ("bash", str(self.ad / "install.sh")))
+        self.assertIn("--no-nginx", self.runner.calls[i])
+
+    def test_idex_hint_counts_only_load_cells(self):
+        # зонд [load_cell_probe] + один [load_cell] - это НЕ «датчиков два»
+        self.fake_clone()
+        self.write_printer(MCU2 + PROBE + CELL)
+        with self.moon(statuses={"/printer/objects/query?autopa": {"autopa": {}}}):
+            rc, out, err = self.call(self.autopa().run)
+        self.assertEqual(rc, 0)
+        self.assertNotIn("Датчиков два", out)
+        # два [load_cell] - подсказка есть
+        self.write_printer(MCU2 + CELL +
+                           "[static_pwm_clock alps_t1_clk]\npin: alps_t1:PA3\nfrequency: 8000000\n\n"
+                           "[load_cell alps_t1]\nsensor_type: ads131m02\ncs_pin: alps_t1:PA15\n")
+        with self.moon(statuses={"/printer/objects/query?autopa": {"autopa": {}}}):
+            rc, out, err = self.call(self.autopa().run)
+        self.assertIn("Датчиков два (IDEX)", out)
+
+    def test_restart_confirmed(self):
+        self.fake_clone()
+        with self.moon(statuses={"/printer/objects/query?autopa": {"autopa": {}}}):
+            rc, out, err = self.call(self.autopa().run)
+        self.assertIn("Klipper перезапущен", out)
 
     def test_restart_fail_rollback_section(self):
         self.fake_clone()

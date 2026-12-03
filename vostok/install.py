@@ -288,15 +288,21 @@ def alps_present(ctx: InstallContext) -> bool:
     return ctx.hw.alps_count > 0 or any(ctx.res.alps_expected)
 
 
+def _alps_flag_error(ctx: InstallContext) -> None:
+    """Позитивный --autopa/--alps-display без датчиков ALPS - ошибка. Отдельно от choose_alps_extras,
+    чтобы сработала и при --only-detect (её поток выходит раньше вопросов)."""
+    o = ctx.opts
+    if (o.autopa or o.alps_display) and not alps_present(ctx) and o.conf.alps in ("", "0"):
+        raise VostokError("%s: датчики ALPS не найдены (укажите --alps 1 или 2)"
+                          % ("--autopa" if o.autopa else "--alps-display"))
+
+
 def choose_alps_extras(ctx: InstallContext) -> None:
     """Необязательные компоненты при ALPS: AutoPA и показания на экранах. Оба по умолчанию выключены:
     без флагов - вопрос в терминале (умолчание «нет»), с -y или без tty - молча выключено,
-    --no-autopa/--no-alps-display - выключено без вопроса.
-    Позитивный флаг без ALPS - ошибка; проверка до вопросов, чтобы dry-run тоже был детерминированным."""
+    --no-autopa/--no-alps-display - выключено без вопроса."""
     o = ctx.opts
-    if (o.autopa or o.alps_display) and not alps_present(ctx) and o.conf.alps in ("", "0"):
-        flag = "--autopa" if o.autopa else "--alps-display"
-        raise VostokError("%s: датчики ALPS не найдены (укажите --alps 1 или 2)" % flag)
+    _alps_flag_error(ctx)
     if o.only_detect or ctx.dry or ui.opts.yes or not ui.have_tty() or not alps_present(ctx):
         return
     if not o.autopa and not o.no_autopa and ui.ask_yn(AUTOPA_QUESTION, "n"):
@@ -812,9 +818,11 @@ def stage_theme(ctx: InstallContext) -> None:
             _restart_ks(ctx)
 
 
-def _stage_alps_extra(ctx: InstallContext, on: bool, title: str, script: str, warn_text: str) -> None:
+def _stage_alps_extra(ctx: InstallContext, on: bool, title: str, script: str, warn_text: str,
+                      opt_name: str = "") -> None:
     """Необязательный этап при ALPS: вызов обёртки подпроцессом (как stage_theme, с -y: обёртка сама
-    перезапускает Klipper). Выключен - молча; сбой - предупреждение и «с замечаниями», установка идёт дальше."""
+    перезапускает Klipper). Выключен - молча; сбой - предупреждение и «с замечаниями», установка идёт дальше.
+    При сбое флаг компонента сбрасывается: в итогах не утверждаем «включено/установлено»."""
     d = ctx.env.install_dir
     if not on:
         return
@@ -827,18 +835,21 @@ def _stage_alps_extra(ctx: InstallContext, on: bool, title: str, script: str, wa
     if ctx.runner.run([str(d / script), "-y"], check=False, tee=True, env=env).returncode != 0:
         ui.warn(warn_text % d)
         ctx.finish_rc = 1
+        if opt_name:
+            setattr(ctx.opts, opt_name, False)
 
 
 def stage_autopa(ctx: InstallContext) -> None:
     """AutoPA: клон G0BL1N/autopa, extra в Klipper, nginx, [autopa] - делает обёртка install_autopa.sh."""
     _stage_alps_extra(ctx, ctx.opts.autopa, "AutoPA (калибровка Pressure Advance по ALPS)", "install_autopa.sh",
-                      "AutoPA установить не удалось; позже: %s/install_autopa.sh или меню -> AutoPA")
+                      "AutoPA установить не удалось; позже: %s/install_autopa.sh или меню -> AutoPA", "autopa")
 
 
 def stage_alps_display(ctx: InstallContext) -> None:
     """Показания ALPS (вес в строке статуса Fluidd и KlipperScreen): alps_display.cfg - обёртка install_alps_display.sh."""
     _stage_alps_extra(ctx, ctx.opts.alps_display, "Показания ALPS в Fluidd и KlipperScreen", "install_alps_display.sh",
-                      "показания ALPS включить не удалось; позже: %s/install_alps_display.sh или меню -> Показания ALPS")
+                      "показания ALPS включить не удалось; позже: %s/install_alps_display.sh или меню -> Показания ALPS",
+                      "alps_display")
 
 
 def _alps_summary(ctx: InstallContext) -> str:
@@ -1128,6 +1139,7 @@ def run(ctx: InstallContext) -> int:
         print_plan(ctx)
         if need_flash:
             ctx.checks.check_hw_requirements(ctx.hw)
+        _alps_flag_error(ctx)          # в том числе при --only-detect: позитивный флаг без ALPS - ошибка
         if o.only_detect:
             return 0
         if not ctx.dry:

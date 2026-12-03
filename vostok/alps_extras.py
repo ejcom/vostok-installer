@@ -226,6 +226,7 @@ def _step_restart(o, runner: Runner, cfg: str, remove_section: bool, remove_incl
         else:
             ui.warn("изменение оставлено, Klipper не запускается: смотрите klippy.log")
         return 1
+    ui.ok("Klipper перезапущен, состояние ready")
     return 0
 
 
@@ -352,13 +353,18 @@ class AutoPA:
             ui.info("--no-update-manager: блок [update_manager autopa] не проверяю")
             return 0
         text = _read_file(self.moonraker_conf) or ""
+        if o.dry_run:
+            # install.sh в dry-run ещё не запускался: блока может и не быть - план, а не предупреждение
+            if AUTOPA_MARK_START in text:
+                ui.info("[dry-run] systemctl restart moonraker (блок [update_manager autopa] уже в %s)"
+                        % self.moonraker_conf)
+            else:
+                ui.info("[dry-run] install.sh добавит блок [update_manager autopa] в %s, затем systemctl restart moonraker"
+                        % self.moonraker_conf)
+            return 0
         if AUTOPA_MARK_START not in text:
             ui.warn("в %s нет блока autopa: install.sh не настроил обновление (смотрите его вывод выше);"
                     " повторите: %s" % (self.moonraker_conf, self.prog))
-            return 0
-        if o.dry_run:
-            ui.info("[dry-run] systemctl restart moonraker (блок [update_manager autopa] уже в %s)"
-                    % self.moonraker_conf)
             return 0
         if not self.runner.systemctl("restart", "moonraker"):
             ui.warn("не удалось перезапустить Moonraker: сделайте это сами, иначе autopa не появится"
@@ -427,8 +433,10 @@ class AutoPA:
         else:
             ui.info("секция [autopa] не добавлялась (--no-config): добавьте её и перезапустите Klipper")
         ui.step("Готово")
-        ui.info("Веб-интерфейс: http://<адрес принтера>/autopa/ (обновление autopa - в Update Manager Fluidd).")
-        if len(load_cell_sections(self.cfg)) >= 2:
+        if self.o.nginx:
+            ui.info("Веб-интерфейс: http://<адрес принтера>/autopa/ (обновление autopa - в Update Manager Fluidd).")
+        cells = [s for s in load_cell_sections(self.cfg) if s.split(" ", 1)[0] == "load_cell"]
+        if len(cells) >= 2:
             ui.info("Датчиков два (IDEX): датчик AutoPA - последний тарированный; перед калибровкой головы"
                     " выполните LOAD_CELL_TARE LOAD_CELL=alps_t0 или LOAD_CELL=alps_t1.")
         ui.info("Удалить: %s --uninstall" % self.prog)
@@ -473,8 +481,7 @@ class AutoPA:
         if os.path.basename(d) == "sites-enabled":
             # каталог sites-enabled включается nginx'ом целиком: копия .bak-<дата> рядом сломала бы nginx -t
             alt = os.path.join(os.path.dirname(d), "sites-available")
-            if os.path.isdir(alt):
-                d = alt
+            d = alt if os.path.isdir(alt) else os.path.expanduser("~")
         bak = os.path.join(d, os.path.basename(real) + ".bak-" + time.strftime("%Y%m%d-%H%M%S"))
         fd, tmp = tempfile.mkstemp()
         try:
@@ -502,6 +509,12 @@ class AutoPA:
                 ui.warn("%s — не симлинк, не удаляю (удалите сами)" % p)
             else:
                 ui.info("симлинк %s отсутствует" % p)
+            return False
+        target = os.path.realpath(str(p))
+        want = os.path.join(os.path.realpath(self.o.autopa_dir), "autopa")
+        if target != want:
+            ui.warn("симлинк %s ведёт в %s, а не в %s: не трогаю (удалите сами, если это чужая копия)"
+                    % (p, target, want))
             return False
         if self.o.dry_run:
             ui.info("[dry-run] rm %s" % p)
