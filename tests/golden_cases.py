@@ -61,7 +61,7 @@ STOCK_ELEC = "electronics_octopus_pro_v1.1_h723_5x2240_2xH36v1.3.cfg"
 
 SCRIPTS = ["install_vostok.sh", "update_klipper_mcu.sh", "configure_vostok.sh",
            "install_fluidd_button.sh", "install_fluidd_theme.sh", "install_klipperscreen_theme.sh",
-           "vostok_menu.sh"]
+           "install_autopa.sh", "install_alps_display.sh", "vostok_menu.sh"]
 
 
 def _reg_help(script):
@@ -606,3 +606,99 @@ def _(ctx):
     ctx.run("install_klipperscreen_theme.sh", ["-y", "--uninstall"], env=env)
     ctx.dump_tree("pd", full_globs=("KlipperScreen.conf",))
     ctx.dump_tree("home")
+
+
+# ----------------------------------------------------------------------------- AutoPA и показания ALPS
+
+ALPS_T1_MCU = "[mcu alps_t1]\nserial: /dev/serial/by-id/usb-Klipper_stm32f072xb_AAAA00000002-if00\n"
+
+MANUAL_CELLS = ("\n# --- Показания ALPS (настроено вручную) ---\n"
+                "[static_pwm_clock alps_clk]\npin: alps:PA3\nfrequency: 8000000\n\n"
+                "[load_cell alps_t0]\nsensor_type: ads131m02\ncs_pin: alps:PA15\nspi_bus: spi1_PB4_PB5_PB3\n"
+                "data_ready_pin: alps:PB6\ngain: 128\nadc_channel: 0\npwm_clock: static_pwm_clock alps_clk\n"
+                "counts_per_gram: 138\nreference_tare_counts: -311087\n\n"
+                "[static_pwm_clock alps_t1_clk]\npin: alps_t1:PA3\nfrequency: 8000000\n\n"
+                "[load_cell alps_t1]\nsensor_type: ads131m02\ncs_pin: alps_t1:PA15\nspi_bus: spi1_PB4_PB5_PB3\n"
+                "data_ready_pin: alps_t1:PB6\ngain: 128\nadc_channel: 0\npwm_clock: static_pwm_clock alps_t1_clk\n"
+                "counts_per_gram: 138\nreference_tare_counts: -411531\n")
+
+PROBE_BLOCK = ("\n# зонд ALPS (раскомментирован вручную)\n"
+               "[static_pwm_clock alps_clk]\npin: alps:PA3\nfrequency: 8000000\n\n"
+               "[load_cell_probe]\nsensor_type: ads131m02\ncs_pin: alps:PA15\nspi_bus: spi1_PB4_PB5_PB3\n"
+               "data_ready_pin: alps:PB6\ngain: 128\nadc_channel: 0\npwm_clock: static_pwm_clock alps_clk\n"
+               "counts_per_gram: 138\n")
+
+AUTOPA_MOONRAKER = ("[server]\nhost: 0.0.0.0\n\n# >>> autopa >>>\n[update_manager autopa]\n"
+                    "managed_services: klipper\n# <<< autopa <<<\n")
+AUTOPA_NGINX = ("server {\n  location /websocket {\n    proxy_pass http://x;\n  }\n"
+                "  # >>> autopa >>>\n  location /autopa/ {\n    proxy_pass http://y;\n  }\n"
+                "  # <<< autopa <<<\n}\n")
+
+
+def _alps_printer(ctx, extra=""):
+    """printer.cfg VOSTOK с двумя ALPS: [mcu alps] (seed) + [mcu alps_t1] (extra)."""
+    seed_vostok_pd(ctx, with_alps=True, extra_mcu=ALPS_T1_MCU + extra)
+
+
+def _alps_env(ctx, **extra):
+    sc = "alps_" + ctx.name.replace("/", "_")
+    _scenario(ctx, sc)
+    env = {"MOONRAKER_URL": ctx.sb.moon.url(sc)}
+    env.update(extra)
+    return env
+
+
+@case("integrations/alps_display")
+def _(ctx):
+    """Показания ALPS: dry-run, установка на 2 датчика, повтор и удаление."""
+    ctx.slow = True
+    _alps_printer(ctx)
+    ctx.touch_byid(*ALPS2)
+    env = _alps_env(ctx)
+    ctx.run("install_alps_display.sh", ["--dry-run", "-y"], env=env)
+    ctx.dump_tree("pd/config", full_globs=())
+    ctx.run("install_alps_display.sh", ["-y"], env=env)
+    ctx.dump_tree("pd/config", full_globs=("alps_display.cfg",))
+    ctx.run("install_alps_display.sh", ["-y"], env=env, title="$ install_alps_display.sh -y (повтор)")
+    ctx.dump_tree("pd/config", full_globs=("alps_display.cfg",))
+    ctx.run("install_alps_display.sh", ["-y", "--uninstall"], env=env)
+    ctx.dump_tree("pd/config", full_globs=())
+
+
+@case("integrations/alps_display_manual")
+def _(ctx):
+    """Показания ALPS уже настроены вручную (случай стенда разработчика): ничего не меняется."""
+    _alps_printer(ctx, extra=MANUAL_CELLS)
+    ctx.touch_byid(*ALPS2)
+    env = _alps_env(ctx)
+    ctx.run("install_alps_display.sh", ["-y"], env=env)
+    ctx.dump_tree("pd/config", full_globs=())
+
+
+@case("integrations/alps_display_conflict")
+def _(ctx):
+    """Зонд [load_cell_probe] на ALPS включён: показания на тех же датчиках ставятся отказом."""
+    _alps_printer(ctx)
+    with open(ctx.p("pd/config", STOCK_ELEC), "a", encoding="utf-8") as f:
+        f.write(PROBE_BLOCK)
+    ctx.touch_byid(*ALPS2)
+    env = _alps_env(ctx)
+    ctx.run("install_alps_display.sh", ["-y"], env=env)
+    ctx.dump_tree("pd/config", full_globs=())
+
+
+@case("integrations/autopa")
+def _(ctx):
+    """AutoPA: dry-run установки и удаления (клон, sudo и nginx - за пределами песочницы;
+    nginx-сайт и moonraker.conf с marker-блоками - макет, NGINX_CONF_DIR указывает на него)."""
+    seed_vostok_pd(ctx, with_alps=True)
+    ctx.write("home/klipper/klippy/extras/.keep", "")
+    os.makedirs(ctx.p("nginx", "sites-enabled"))
+    ctx.write("nginx/sites-enabled/fluidd", AUTOPA_NGINX)
+    ctx.write("pd/config/moonraker.conf", AUTOPA_MOONRAKER)
+    env = _alps_env(ctx, NGINX_CONF_DIR=ctx.p("nginx"), KLIPPER_DIR=ctx.p("home", "klipper"),
+                    KLIPPY_ENV=ctx.p("home", "klippy-env"), AUTOPA_DIR=ctx.p("home", "autopa"))
+    ctx.run("install_autopa.sh", ["--dry-run", "-y"], env=env)
+    ctx.dump_tree("pd/config", full_globs=())
+    ctx.run("install_autopa.sh", ["--dry-run", "-y", "--uninstall"], env=env)
+    ctx.dump_tree("pd/config", full_globs=())

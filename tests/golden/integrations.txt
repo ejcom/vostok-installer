@@ -1,3 +1,355 @@
+@@@@ CASE integrations/alps_display
+$ install_alps_display.sh --dry-run -y
+# rc=0
+
+== Проверки ==
+датчики: mcu alps → [load_cell alps_t0] (T0), mcu alps_t1 → [load_cell alps_t1] (T1)
+проверки пройдены
+
+== Файл <CASE>/pd/config/alps_display.cfg ==
+[dry-run] записать <CASE>/pd/config/alps_display.cfg (шаблон на 2 датчик(а))
+
+== Подключение в printer.cfg ==
+[dry-run] [include alps_display.cfg] в <CASE>/pd/config/printer.cfg
+
+== Перезапуск Klipper ==
+[dry-run] systemctl restart klipper
+
+== Проверка показаний ==
+
+== Готово ==
+Включите вывод: ALPS_WATCH_START (стоп: ALPS_WATCH_STOP), разовое чтение: ALPS_READ, обнуление: ALPS_TARE
+Удалить: <INSTALL>/install_alps_display.sh --uninstall
+## дерево pd/config
+chamber_heater.cfg	56595	54aec41f75adcf51
+electronics_octopus_pro_v1.1_h723_5x2240_2xH36v1.3.cfg	7510	db46de426f3249e0
+printer.cfg	19967	e0c05fd444da0839
+printer_base.cfg	148	774f7bb86919fc4e
+postprocessing/fast_tool_swaps.py	46	c7f5ccbccc916b36
+$ install_alps_display.sh -y
+# rc=0
+
+== Проверки ==
+датчики: mcu alps → [load_cell alps_t0] (T0), mcu alps_t1 → [load_cell alps_t1] (T1)
+проверки пройдены
+
+== Файл <CASE>/pd/config/alps_display.cfg ==
+записан <CASE>/pd/config/alps_display.cfg
+
+== Подключение в printer.cfg ==
+подключён [include alps_display.cfg]
+
+== Перезапуск Klipper ==
+
+== Проверка показаний ==
+ВНИМАНИЕ: Klipper не видит [load_cell alps_t0]: смотрите klippy.log
+ВНИМАНИЕ: Klipper не видит [load_cell alps_t1]: смотрите klippy.log
+
+== Готово ==
+Включите вывод: ALPS_WATCH_START (стоп: ALPS_WATCH_STOP), разовое чтение: ALPS_READ, обнуление: ALPS_TARE
+Удалить: <INSTALL>/install_alps_display.sh --uninstall
+## дерево pd/config
+alps_display.cfg	4231	231c30263162da16
+chamber_heater.cfg	56595	54aec41f75adcf51
+electronics_octopus_pro_v1.1_h723_5x2240_2xH36v1.3.cfg	7510	db46de426f3249e0
+printer.cfg	19994	006e4f453c23400e
+printer_base.cfg	148	774f7bb86919fc4e
+postprocessing/fast_tool_swaps.py	46	c7f5ccbccc916b36
+printer.cfg.bak-<ДАТА>	(резервная копия)
+## файл alps_display.cfg
+# VOSTOK-ALPS-DISPLAY (ставит install_alps_display.sh; тарировку и правки — ниже шапки)
+#
+# Показания датчиков ALPS (вес в граммах) в строке статуса Fluidd и KlipperScreen:
+# ALPS_READ — разовое чтение в консоль, ALPS_WATCH_START/ALPS_WATCH_STOP — постоянный
+# вывод в строке статуса (M117), ALPS_WATCH_TOGGLE — включить/выключить вывод.
+# Файл подключён в printer.cfg: [include alps_display.cfg].
+# Удалить: install_alps_display.sh --uninstall.
+#
+# Тарировка (нули у каждого датчика свои, поэтому в файле их нет):
+#   LOAD_CELL_CALIBRATE LOAD_CELL=alps_t0 — калибровка с известным грузом; Klipper сам
+#     впишет counts_per_gram и reference_tare_counts в этот файл (SAVE_CONFIG) — предпочтительный путь;
+#   ALPS_TARE — обнулить показания без грузов (до перезапуска Klipper, только для контроля);
+#     число из ответа LOAD_CELL_TARE можно вручную вписать в reference_tare_counts ниже.
+# Пока reference_tare_counts не задан, показания в строке статуса — «—» (прочерк).
+#
+# ВАЖНО: показания ([load_cell]) и зонд ([load_cell_probe], блок в electronics_*.cfg) на одном
+# датчике вместе не работают: пины SPI/DataReady нельзя делить между двумя секциями.
+# Включён зонд — не подключайте этот файл (install_alps_display.sh откажется сам).
+
+[static_pwm_clock alps_clk]
+pin: alps:PA3
+frequency: 8000000
+
+[load_cell alps_t0]
+sensor_type: ads131m02
+cs_pin: alps:PA15
+spi_bus: spi1_PB4_PB5_PB3
+data_ready_pin: alps:PB6
+gain: 128
+adc_channel: 0
+pwm_clock: static_pwm_clock alps_clk
+counts_per_gram: 138 # из блока [load_cell_probe] (electronics_*.cfg); если там другое значение — возьмите своё
+#reference_tare_counts: <число из ответа LOAD_CELL_TARE>  # или LOAD_CELL_CALIBRATE LOAD_CELL=alps_t0 — сохранит сам
+
+[static_pwm_clock alps_t1_clk]
+pin: alps_t1:PA3
+frequency: 8000000
+
+[load_cell alps_t1]
+sensor_type: ads131m02
+cs_pin: alps_t1:PA15
+spi_bus: spi1_PB4_PB5_PB3
+data_ready_pin: alps_t1:PB6
+gain: 128
+adc_channel: 0
+pwm_clock: static_pwm_clock alps_t1_clk
+counts_per_gram: 138 # из блока [load_cell_probe] (electronics_*.cfg); если там другое значение — возьмите своё
+#reference_tare_counts: <число из ответа LOAD_CELL_TARE>  # или LOAD_CELL_CALIBRATE LOAD_CELL=alps_t1 — сохранит сам
+
+[gcode_macro ALPS_TARE]
+description: Обнулить (тарировать) датчики ALPS
+gcode:
+    LOAD_CELL_TARE LOAD_CELL=alps_t0
+    LOAD_CELL_TARE LOAD_CELL=alps_t1
+
+[gcode_macro ALPS_READ]
+description: Разовое чтение показаний датчиков ALPS в консоль
+gcode:
+    LOAD_CELL_READ LOAD_CELL=alps_t0
+    LOAD_CELL_READ LOAD_CELL=alps_t1
+
+[gcode_macro ALPS_WATCH_START]
+description: Постоянный вывод показаний ALPS в строке статуса Fluidd и KlipperScreen
+gcode:
+    UPDATE_DELAYED_GCODE ID=_ALPS_WATCH DURATION=1
+
+[gcode_macro ALPS_WATCH_STOP]
+description: Остановить вывод показаний ALPS в строке статуса
+gcode:
+    UPDATE_DELAYED_GCODE ID=_ALPS_WATCH DURATION=0
+    M117
+
+[gcode_macro ALPS_WATCH_TOGGLE]
+description: Включить/выключить вывод показаний ALPS в строке статуса
+gcode:
+    {% set watch = printer['delayed_gcode _ALPS_WATCH'] %}
+    UPDATE_DELAYED_GCODE ID=_ALPS_WATCH DURATION={ 0 if watch and watch.remaining_time else 1 }
+
+[delayed_gcode _ALPS_WATCH]
+gcode:
+    M117 ALPS T0: { printer['load_cell alps_t0'].force_g |default('—') } g | T1: { printer['load_cell alps_t1'].force_g |default('—') } g
+    UPDATE_DELAYED_GCODE ID=_ALPS_WATCH DURATION=1
+$ install_alps_display.sh -y (повтор)
+# rc=0
+
+== Проверки ==
+датчики: mcu alps → [load_cell alps_t0] (T0), mcu alps_t1 → [load_cell alps_t1] (T1)
+проверки пройдены
+
+== Файл <CASE>/pd/config/alps_display.cfg ==
+прежний файл сохранён: <CASE>/pd/config/alps_display.cfg.bak-<ДАТА>
+записан <CASE>/pd/config/alps_display.cfg
+
+== Подключение в printer.cfg ==
+[include alps_display.cfg] уже подключён
+
+== Перезапуск Klipper ==
+
+== Проверка показаний ==
+ВНИМАНИЕ: Klipper не видит [load_cell alps_t0]: смотрите klippy.log
+ВНИМАНИЕ: Klipper не видит [load_cell alps_t1]: смотрите klippy.log
+
+== Готово ==
+Включите вывод: ALPS_WATCH_START (стоп: ALPS_WATCH_STOP), разовое чтение: ALPS_READ, обнуление: ALPS_TARE
+Удалить: <INSTALL>/install_alps_display.sh --uninstall
+## дерево pd/config
+alps_display.cfg	4231	231c30263162da16
+chamber_heater.cfg	56595	54aec41f75adcf51
+electronics_octopus_pro_v1.1_h723_5x2240_2xH36v1.3.cfg	7510	db46de426f3249e0
+printer.cfg	19994	006e4f453c23400e
+printer_base.cfg	148	774f7bb86919fc4e
+postprocessing/fast_tool_swaps.py	46	c7f5ccbccc916b36
+alps_display.cfg.bak-<ДАТА>	(резервная копия)
+printer.cfg.bak-<ДАТА>	(резервная копия)
+## файл alps_display.cfg
+# VOSTOK-ALPS-DISPLAY (ставит install_alps_display.sh; тарировку и правки — ниже шапки)
+#
+# Показания датчиков ALPS (вес в граммах) в строке статуса Fluidd и KlipperScreen:
+# ALPS_READ — разовое чтение в консоль, ALPS_WATCH_START/ALPS_WATCH_STOP — постоянный
+# вывод в строке статуса (M117), ALPS_WATCH_TOGGLE — включить/выключить вывод.
+# Файл подключён в printer.cfg: [include alps_display.cfg].
+# Удалить: install_alps_display.sh --uninstall.
+#
+# Тарировка (нули у каждого датчика свои, поэтому в файле их нет):
+#   LOAD_CELL_CALIBRATE LOAD_CELL=alps_t0 — калибровка с известным грузом; Klipper сам
+#     впишет counts_per_gram и reference_tare_counts в этот файл (SAVE_CONFIG) — предпочтительный путь;
+#   ALPS_TARE — обнулить показания без грузов (до перезапуска Klipper, только для контроля);
+#     число из ответа LOAD_CELL_TARE можно вручную вписать в reference_tare_counts ниже.
+# Пока reference_tare_counts не задан, показания в строке статуса — «—» (прочерк).
+#
+# ВАЖНО: показания ([load_cell]) и зонд ([load_cell_probe], блок в electronics_*.cfg) на одном
+# датчике вместе не работают: пины SPI/DataReady нельзя делить между двумя секциями.
+# Включён зонд — не подключайте этот файл (install_alps_display.sh откажется сам).
+
+[static_pwm_clock alps_clk]
+pin: alps:PA3
+frequency: 8000000
+
+[load_cell alps_t0]
+sensor_type: ads131m02
+cs_pin: alps:PA15
+spi_bus: spi1_PB4_PB5_PB3
+data_ready_pin: alps:PB6
+gain: 128
+adc_channel: 0
+pwm_clock: static_pwm_clock alps_clk
+counts_per_gram: 138 # из блока [load_cell_probe] (electronics_*.cfg); если там другое значение — возьмите своё
+#reference_tare_counts: <число из ответа LOAD_CELL_TARE>  # или LOAD_CELL_CALIBRATE LOAD_CELL=alps_t0 — сохранит сам
+
+[static_pwm_clock alps_t1_clk]
+pin: alps_t1:PA3
+frequency: 8000000
+
+[load_cell alps_t1]
+sensor_type: ads131m02
+cs_pin: alps_t1:PA15
+spi_bus: spi1_PB4_PB5_PB3
+data_ready_pin: alps_t1:PB6
+gain: 128
+adc_channel: 0
+pwm_clock: static_pwm_clock alps_t1_clk
+counts_per_gram: 138 # из блока [load_cell_probe] (electronics_*.cfg); если там другое значение — возьмите своё
+#reference_tare_counts: <число из ответа LOAD_CELL_TARE>  # или LOAD_CELL_CALIBRATE LOAD_CELL=alps_t1 — сохранит сам
+
+[gcode_macro ALPS_TARE]
+description: Обнулить (тарировать) датчики ALPS
+gcode:
+    LOAD_CELL_TARE LOAD_CELL=alps_t0
+    LOAD_CELL_TARE LOAD_CELL=alps_t1
+
+[gcode_macro ALPS_READ]
+description: Разовое чтение показаний датчиков ALPS в консоль
+gcode:
+    LOAD_CELL_READ LOAD_CELL=alps_t0
+    LOAD_CELL_READ LOAD_CELL=alps_t1
+
+[gcode_macro ALPS_WATCH_START]
+description: Постоянный вывод показаний ALPS в строке статуса Fluidd и KlipperScreen
+gcode:
+    UPDATE_DELAYED_GCODE ID=_ALPS_WATCH DURATION=1
+
+[gcode_macro ALPS_WATCH_STOP]
+description: Остановить вывод показаний ALPS в строке статуса
+gcode:
+    UPDATE_DELAYED_GCODE ID=_ALPS_WATCH DURATION=0
+    M117
+
+[gcode_macro ALPS_WATCH_TOGGLE]
+description: Включить/выключить вывод показаний ALPS в строке статуса
+gcode:
+    {% set watch = printer['delayed_gcode _ALPS_WATCH'] %}
+    UPDATE_DELAYED_GCODE ID=_ALPS_WATCH DURATION={ 0 if watch and watch.remaining_time else 1 }
+
+[delayed_gcode _ALPS_WATCH]
+gcode:
+    M117 ALPS T0: { printer['load_cell alps_t0'].force_g |default('—') } g | T1: { printer['load_cell alps_t1'].force_g |default('—') } g
+    UPDATE_DELAYED_GCODE ID=_ALPS_WATCH DURATION=1
+$ install_alps_display.sh -y --uninstall
+# rc=0
+
+== Удаление показаний ALPS ==
+[include alps_display.cfg] закомментирован
+удалён <CASE>/pd/config/alps_display.cfg
+
+== Перезапуск Klipper ==
+Klipper перезапущен
+## дерево pd/config
+chamber_heater.cfg	56595	54aec41f75adcf51
+electronics_octopus_pro_v1.1_h723_5x2240_2xH36v1.3.cfg	7510	db46de426f3249e0
+printer.cfg	19995	ecd1df1a0e30e1c8
+printer_base.cfg	148	774f7bb86919fc4e
+postprocessing/fast_tool_swaps.py	46	c7f5ccbccc916b36
+alps_display.cfg.bak-<ДАТА>	(резервная копия)
+printer.cfg.bak-<ДАТА>	(резервная копия)
+@@@@ CASE integrations/alps_display_conflict
+$ install_alps_display.sh -y
+# rc=1
+
+== Проверки ==
+ОШИБКА: зонд ALPS уже включён ([load_cell_probe] в electronics_octopus_pro_v1.1_h723_5x2240_2xH36v1.3.cfg): показания ([load_cell]) на том же датчике не работают — закомментируйте блок зонда или откажитесь от показаний
+## дерево pd/config
+chamber_heater.cfg	56595	54aec41f75adcf51
+electronics_octopus_pro_v1.1_h723_5x2240_2xH36v1.3.cfg	7832	776b93e5c28f3b93
+printer.cfg	19967	e0c05fd444da0839
+printer_base.cfg	148	774f7bb86919fc4e
+postprocessing/fast_tool_swaps.py	46	c7f5ccbccc916b36
+@@@@ CASE integrations/alps_display_manual
+$ install_alps_display.sh -y
+# rc=0
+
+== Проверки ==
+датчики: mcu alps → [load_cell alps_t0] (T0), mcu alps_t1 → [load_cell alps_t1] (T1)
+проверки пройдены
+Показания ALPS уже настроены вручную ([load_cell alps_t0] в printer.cfg): ничего не меняю
+Перенести их в alps_display.cfg: уберите блок из printer.cfg и запустите <INSTALL>/install_alps_display.sh ещё раз
+## дерево pd/config
+chamber_heater.cfg	56595	54aec41f75adcf51
+electronics_octopus_pro_v1.1_h723_5x2240_2xH36v1.3.cfg	7510	db46de426f3249e0
+printer.cfg	20630	0436e8afab32a500
+printer_base.cfg	148	774f7bb86919fc4e
+postprocessing/fast_tool_swaps.py	46	c7f5ccbccc916b36
+@@@@ CASE integrations/autopa
+$ install_autopa.sh --dry-run -y
+# rc=0
+
+== Проверки ==
+ВНИМАНИЕ: AutoPA нужен [load_cell] или [load_cell_probe]: включите показания ALPS (install_alps_display.sh) или зонд (блок в electronics_*.cfg)
+Текущее состояние: модуль не установлен, секция [autopa] none
+проверки пройдены
+
+== Код AutoPA (<CASE>/home/autopa) ==
+[dry-run] git clone https://github.com/G0BL1N/autopa.git <CASE>/home/autopa
+
+== Установка модуля (install.sh autopa) ==
+[dry-run] CONFIG_DIR=<CASE>/pd/config KLIPPER=<CASE>/home/klipper KLIPPER_ENV=<CASE>/home/klippy-env bash <CASE>/home/autopa/install.sh 
+
+== Moonraker: обновление autopa ==
+[dry-run] systemctl restart moonraker (блок [update_manager autopa] уже в <CASE>/pd/config/moonraker.conf)
+
+== Секция [autopa] в printer.cfg ==
+[dry-run] добавить секцию [autopa] в <CASE>/pd/config/printer.cfg
+
+== Перезапуск Klipper ==
+[dry-run] systemctl restart klipper
+
+== Проверка модуля ==
+
+== Готово ==
+Веб-интерфейс: http://<адрес принтера>/autopa/ (обновление autopa - в Update Manager Fluidd).
+Удалить: <INSTALL>/install_autopa.sh --uninstall
+## дерево pd/config
+chamber_heater.cfg	56595	54aec41f75adcf51
+electronics_octopus_pro_v1.1_h723_5x2240_2xH36v1.3.cfg	7510	db46de426f3249e0
+moonraker.conf	108	96c51a4c93208655
+printer.cfg	19885	f09cb78eda60718e
+printer_base.cfg	148	774f7bb86919fc4e
+postprocessing/fast_tool_swaps.py	46	c7f5ccbccc916b36
+$ install_autopa.sh --dry-run -y --uninstall
+# rc=0
+
+== Удаление AutoPA ==
+[dry-run] убрать блок autopa из <CASE>/pd/config/moonraker.conf
+[dry-run] убрать блок autopa из <CASE>/nginx/sites-enabled/fluidd
+симлинк <CASE>/home/klipper/klippy/extras/autopa отсутствует
+секции [autopa] в конфигурации нет
+Код autopa и numpy не удаляются: rm -rf <CASE>/home/autopa; <CASE>/home/klippy-env/bin/pip uninstall -y numpy
+## дерево pd/config
+chamber_heater.cfg	56595	54aec41f75adcf51
+electronics_octopus_pro_v1.1_h723_5x2240_2xH36v1.3.cfg	7510	db46de426f3249e0
+moonraker.conf	108	96c51a4c93208655
+printer.cfg	19885	f09cb78eda60718e
+printer_base.cfg	148	774f7bb86919fc4e
+postprocessing/fast_tool_swaps.py	46	c7f5ccbccc916b36
 @@@@ CASE integrations/button_dry_run
 $ install_fluidd_button.sh --dry-run -y
 # rc=0
