@@ -26,7 +26,7 @@ commands instead.
 |---|---|
 | **Install & configurator** | install wizard (`install_vostok.sh`), standalone config setup (`configure_vostok.sh`), «Detected boards & plan» — same as `--only-detect` |
 | **Firmware & update** | Klipper update + flashing all MCUs (`update_klipper_mcu.sh`), «Reflash a board» (main / toolheads / ALPS / all only), CAN bus `canbus_uuid` check (`--check-can`) |
-| **Themes & services** | install/remove the Fluidd theme, KlipperScreen theme and the update button (with or without the macro), restart the klipper service |
+| **Themes & services** | install/remove the Fluidd theme, KlipperScreen theme and the update button (with or without the macro), restart the klipper service; with ALPS sensors — the AutoPA and “ALPS readings” items too (install/remove, see [autopa.en.md](autopa.en.md)) |
 | **Info & diagnostics** | connected MCUs (`--list`), board registry (`--list-boards`), `devices.tsv`/`flashed.tsv`, logs (`~/printer_data/logs/`), board pinouts, system info |
 | **Settings** | menu language (saved to `~/.config/vostok-installer/ui.json`) |
 | **About** | version, links, dialog backend, terminal, keys |
@@ -63,12 +63,21 @@ from his repository [vostok_configuration](https://github.com/dmitry-sorkin/vost
 
 Screens: main board → toolhead boards → ALPS → ALPS flashing way (with sensors) → toolhead flashing
 way (dfu/can) and main board
-way (dfu/katapult) → config source → stages (checklist, everything on by default) → summary with
+way (dfu/katapult) → config source → stages (checklist, everything on by default; the ALPS
+components are off) → summary with
 the equivalent command line. Every choice has an «ask during the run» item: the flag is not
 passed and the installer asks itself (also in a dialog window). Defaults come from the detected
 hardware. `--dry-run`, `--reflash` and `--upgrade` are checkboxes under «Extras». The wizard never
 passes `-y`: after a flashing failure the installer shows the retry menu instead of silently
 skipping the board.
+
+With one or two ALPS sensors chosen, the stage checklist gains two more unticked checkboxes —
+“AutoPA — PA calibration (third-party)” and “ALPS readings in the status line” (with ALPS=0 they
+are absent). Both are off by default, the installer asks about them in the terminal itself; an
+unticked box passes `--no-autopa` / `--no-alps-display` — an explicit refusal without a question.
+The “AutoPA” and “ALPS readings” items under “Themes & services” are visible only when
+`printer.cfg` has an `[mcu alps]` section: if the sensors were added later (by that very
+installation), restart the menu — the tree is built once at startup.
 
 The “KlipperScreen (touchscreen)” checkbox is a separate stage: it installs KlipperScreen with its
 stock script (X11, a standalone service, a few minutes); its theme is the “Themes” stage, and after
