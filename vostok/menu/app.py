@@ -6,9 +6,10 @@ from typing import List
 from ..boards import Registry, registry as default_registry
 from ..system import Runner
 from . import i18n
-from .actions import (CALLS, Facts, can_present, klipper_version, mcu_update_active, printing_now,
-                      run_stage, status_button, status_config, status_devices, status_fluidd_theme,
-                      status_install, status_ks_theme, vostok_prog)
+from .actions import (CALLS, Facts, alps_present, can_present, klipper_version, mcu_update_active,
+                      printing_now, run_stage, status_alps_display, status_autopa, status_button,
+                      status_config, status_devices, status_fluidd_theme, status_install,
+                      status_ks_theme, vostok_prog)
 from .diag import Diagnostics
 from .menu import Item, MenuApp, Screen
 from .term import TerminalState
@@ -77,6 +78,16 @@ def build_tree(app: MenuApp, backend: Backend, term: TerminalState, reg: Registr
         if argv is not None:
             stage("ks-theme", argv, "menu.sv.ks", prog="install_klipperscreen_theme.sh")()
 
+    def autopa_go() -> None:
+        argv = wizard.autopa()
+        if argv is not None:
+            stage("autopa", argv, "menu.sv.autopa", prog="install_autopa.sh")()
+
+    def alpsdisp_go() -> None:
+        argv = wizard.alps_display()
+        if argv is not None:
+            stage("alps-display", argv, "menu.sv.alpsdisp", prog="install_alps_display.sh")()
+
     def restart_go() -> None:
         if not app.confirm(i18n.tr("sv.restart.text"), title=i18n.tr("sv.restart.title"), default_yes=False):
             return
@@ -110,12 +121,19 @@ def build_tree(app: MenuApp, backend: Backend, term: TerminalState, reg: Registr
              status=lambda: i18n.tr("sys.present") if _can_ok(facts) else i18n.tr("sys.absent"),
              run=checkcan_go),
     ]
+    # пункты AutoPA и показаний ALPS - только когда в printer.cfg есть [mcu alps…]: ALPS появились
+    # позже - пункты будут при следующем запуске меню (дерево строится один раз)
     services_items = [
         Item("fluidd", "menu.sv.fluidd", status=lambda: status_fluidd_theme(facts), run=fluidd_theme_go),
         Item("ks", "menu.sv.ks", status=lambda: status_ks_theme(facts), run=ks_theme_go),
         Item("button", "menu.sv.button", status=lambda: status_button(facts), run=button_go),
-        Item("restart", "menu.sv.restart", run=restart_go),
     ]
+    if alps_present(facts):
+        services_items += [
+            Item("autopa", "menu.sv.autopa", status=lambda: status_autopa(facts), run=autopa_go),
+            Item("alpsdisp", "menu.sv.alpsdisp", status=lambda: status_alps_display(facts), run=alpsdisp_go),
+        ]
+    services_items.append(Item("restart", "menu.sv.restart", run=restart_go))
     info_items = [
         Item("mcus", "menu.info.mcus", run=diag.mcus),
         Item("boards", "menu.info.boards", run=diag.boards),

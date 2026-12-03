@@ -11,7 +11,7 @@ from typing import List, Optional, Tuple
 from ..boards import Registry
 from ..system import Runner
 from . import i18n
-from .actions import (ButtonArgs, ConfigureArgs, Facts, InstallArgs, ThemeArgs, UpdateArgs,
+from .actions import (ButtonArgs, ConfigureArgs, ExtraArgs, Facts, InstallArgs, ThemeArgs, UpdateArgs,
                       flash_only_args, klipper_version, mcu_update_active, printing_now)
 from .menu import MenuApp
 
@@ -110,14 +110,20 @@ class Wizard:
             return None
         if ans != ASK:
             args.config_source = ans
-        ans = self.app.checklist("wz.stages", [
-            ("software", "wz.stage.soft", True), ("ks", "wz.stage.ks", True), ("flash", "wz.stage.flash", True),
-            ("config", "wz.stage.config", True), ("button", "wz.stage.button", True),
-            ("theme", "wz.stage.theme", True)])
+        stages = [("software", "wz.stage.soft", True), ("ks", "wz.stage.ks", True),
+                  ("flash", "wz.stage.flash", True), ("config", "wz.stage.config", True),
+                  ("button", "wz.stage.button", True), ("theme", "wz.stage.theme", True)]
+        if args.alps in ("1", "2"):
+            # компоненты ALPS: флажки без галочки (по умолчанию выключены), снятый = --no-*;
+            # при ALPS=0 их в чек-листе нет и в argv флагов нет - решает сам поток install
+            args.stages["autopa"] = args.stages["alps_display"] = False
+            stages += [("autopa", "wz.stage.autopa", False), ("alpsdisp", "wz.stage.alpsdisp", False)]
+        ans = self.app.checklist("wz.stages", stages)
         if ans is None:
             return None
         for key in args.stages:
-            args.stages[key] = key in ans
+            tag = "alpsdisp" if key == "alps_display" else key
+            args.stages[key] = tag in ans
         # KlipperScreen - отдельный этап: флажок действует и при снятом этапе ПО (готовый принтер)
         ans = self.app.checklist("wz.opts", [
             ("dry", "wz.opt.dry", False), ("reflash", "wz.opt.reflash", False),
@@ -142,10 +148,11 @@ class Wizard:
             lines.append(self._pair(i18n.tr("wz.heads_flash"), args.heads_flash or i18n.tr("wz.ask")))
             lines.append(self._pair(i18n.tr("wz.main_flash"), args.main_flash or i18n.tr("wz.ask")))
         lines.append(self._pair(i18n.tr("wz.cfg_source"), args.config_source or i18n.tr("wz.ask")))
-        # ключи словаря - wz.stage.soft/ks/flash/config/button/theme, а не имена полей InstallArgs
+        # ключи словаря - wz.stage.soft/ks/flash/config/button/theme/autopa/alpsdisp, а не имена полей InstallArgs
         on = [i18n.tr("wz.stage." + k) for k, f in (("soft", "software"), ("ks", "ks"), ("flash", "flash"),
                                                     ("config", "config"), ("button", "button"),
-                                                    ("theme", "theme")) if args.stages.get(f)]
+                                                    ("theme", "theme"), ("autopa", "autopa"),
+                                                    ("alpsdisp", "alps_display")) if args.stages.get(f)]
         lines.append(self._pair(i18n.tr("wz.stages"), ", ".join(on)))
         if args.dry_run:
             lines.append(i18n.tr("wz.opt.dry"))
@@ -324,6 +331,12 @@ class Wizard:
 
     def ks_theme(self) -> Optional[List[str]]:
         return self._integration("menu.sv.ks", ThemeArgs)
+
+    def autopa(self) -> Optional[List[str]]:
+        return self._integration("menu.sv.autopa", ExtraArgs)
+
+    def alps_display(self) -> Optional[List[str]]:
+        return self._integration("menu.sv.alpsdisp", ExtraArgs)
 
     def button(self) -> Optional[List[str]]:
         ans = self._ask("menu.sv.button",

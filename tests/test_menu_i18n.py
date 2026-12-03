@@ -42,6 +42,24 @@ class TestStrings(unittest.TestCase):
         self.assertIn("терминал", text)
         self.assertIn("terminal", text)
 
+    def test_alps_extras_strings(self):
+        """Новые пункты меню и флажков мастера (AutoPA, показания ALPS) и их статусы."""
+        i18n.set_lang("ru")
+        self.assertEqual(i18n.tr("menu.sv.autopa"), "AutoPA (калибровка PA по ALPS)")
+        self.assertEqual(i18n.tr("menu.sv.alpsdisp"), "Показания ALPS на экранах")
+        self.assertEqual(i18n.tr("wz.stage.autopa"), "AutoPA — калибровка PA по датчику (сторонний)")
+        self.assertEqual(i18n.tr("wz.stage.alpsdisp"), "Показания ALPS в строке статуса")
+        self.assertEqual(i18n.tr("st.enabled"), "включены")
+        self.assertEqual(i18n.tr("st.disabled"), "выключены")
+        i18n.set_lang("en")
+        self.assertEqual(i18n.tr("menu.sv.autopa"), "AutoPA (PA calibration via ALPS)")
+        self.assertEqual(i18n.tr("menu.sv.alpsdisp"), "ALPS readings on displays")
+        self.assertEqual(i18n.tr("wz.stage.autopa"), "AutoPA — PA calibration (third-party)")
+        self.assertEqual(i18n.tr("wz.stage.alpsdisp"), "ALPS readings in the status line")
+        self.assertEqual(i18n.tr("st.enabled"), "enabled")
+        self.assertEqual(i18n.tr("st.disabled"), "disabled")
+        i18n.set_lang("ru")
+
 
 class TestResolve(unittest.TestCase):
     def setUp(self):
