@@ -24,7 +24,8 @@ from pathlib import Path
 from typing import Callable, List, Optional, Tuple
 
 from . import INSTALL_DIR, VostokError, cfgfile, ui
-from .integrations import _check_not_root, _env, _first_line_has, _home, _parse, _prog, http_request
+from .integrations import KS_SAVED_MARK, _check_not_root, _env, _first_line_has, _home, _parse, _prog, \
+    http_request
 from .system import Runner
 from .update import Moonraker
 
@@ -33,6 +34,33 @@ ALPS_DISPLAY_FILE = "alps_display.cfg"
 ALPS_DISPLAY_MARK = "VOSTOK-ALPS-DISPLAY"          # маркер первой строки нашего файла
 AUTOPA_MARK_START = "# >>> autopa >>>"             # marker-блоки upstream install.sh
 AUTOPA_MARK_END = "# <<< autopa <<<"
+KS_SERVICE_FILE = "/etc/systemd/system/KlipperScreen.service"
+KS_MENU_START = "# >>> alps-menu >>> (ставит install_alps_display.sh; удаляется: install_alps_display.sh --uninstall)"
+KS_MENU_END = "# <<< alps-menu <<<"
+# Пункт «ALPS» в главном меню KlipperScreen: пишется в пользовательскую часть KlipperScreen.conf
+# (до машинного блока #~#). enable - Jinja2 самого KlipperScreen: пункт прячется, когда показаний нет.
+KS_MENU_BLOCK = KS_MENU_START + """
+[menu __main alps]
+name: ALPS
+icon: filament
+enable: {{ 'load_cell alps_t0' in printer.config_sections }}
+
+[menu __main alps show]
+name: Показывать вес
+method: printer.gcode.script
+params: {"script":"ALPS_WATCH_START"}
+
+[menu __main alps hide]
+name: Скрыть вес
+method: printer.gcode.script
+params: {"script":"ALPS_WATCH_STOP"}
+
+[menu __main alps tare]
+name: Обнулить датчики
+confirm: Обнулить (тарировать) оба датчика ALPS?
+method: printer.gcode.script
+params: {"script":"ALPS_TARE"}
+""" + KS_MENU_END
 AUTOPA_COMMENT = "# AutoPA — автоматическая калибровка Pressure Advance по тензодатчику" \
                  " (https://github.com/G0BL1N/autopa)"
 # блок второго датчика в alps_display.cfg (плейсхолдеры @T1_SECTIONS@ подставляются кодом;
@@ -735,6 +763,41 @@ class AlpsDisplay:
         ui.ok("подключён [include %s]" % ALPS_DISPLAY_FILE)
         return 0
 
+    def step_ks_menu(self) -> None:
+        """Пункт «ALPS» в главном меню KlipperScreen (показать/скрыть вес, обнулить датчики): блок
+        в пользовательской части KlipperScreen.conf, до машинного блока #~#. enable - Jinja2 самого
+        KlipperScreen: пункт прячет себя, когда показания в конфиге не настроены."""
+        conf = os.path.join(self.o.printer_data, "config", "KlipperScreen.conf")
+        try:
+            with open(conf, encoding="utf-8") as f:
+                text = f.read()
+        except OSError:
+            ui.info("KlipperScreen.conf нет (%s): пункт меню «ALPS» не добавляю -"
+                    " макросы ALPS_* доступны и без него" % conf)
+            return
+        if KS_MENU_START in text:
+            ui.info("пункт «ALPS» в меню KlipperScreen уже есть")
+            return
+        if self.o.dry_run:
+            ui.info("[dry-run] добавить пункт «ALPS» в меню KlipperScreen (%s)" % conf)
+            return
+        block = "\n" + KS_MENU_BLOCK + "\n"
+        new = text.replace(KS_SAVED_MARK, block + "\n" + KS_SAVED_MARK, 1) \
+            if KS_SAVED_MARK in text else text.rstrip("\n") + "\n" + block + "\n"
+        cfgfile.atomic_write(conf, new, backup=True)
+        ui.ok("пункт «ALPS» добавлен в меню KlipperScreen (%s)" % conf)
+        self._restart_ks()
+
+    def _restart_ks(self) -> None:
+        """Перезапустить KlipperScreen после правки его конфига (меню читается при старте).
+        Нет юнита (KlipperScreen «как приложение рабочего стола») - трогать нечего."""
+        if not os.path.isfile(KS_SERVICE_FILE):
+            return
+        if self.runner.systemctl("restart", "KlipperScreen"):
+            ui.ok("KlipperScreen перезапущен")
+        else:
+            ui.warn("KlipperScreen не перезапущен: пункт меню появится при следующем его запуске")
+
     def step_restart(self) -> int:
         return _step_restart(self.o, self.runner, self.cfg, False, True, self._ask_rollback)
 
@@ -792,6 +855,7 @@ class AlpsDisplay:
         rc = self.step_include()
         if rc:
             return rc
+        self.step_ks_menu()
         rc = self.step_restart()
         if rc:
             return rc
@@ -803,6 +867,25 @@ class AlpsDisplay:
         return 0
 
     # -- удаление
+
+    def _strip_ks_menu(self) -> bool:
+        """Убрать пункт «ALPS» из меню KlipperScreen (наш marker-блок); чужие секции не трогаются.
+        True - блок был и убран (нужен перезапуск KlipperScreen)."""
+        conf = os.path.join(self.o.printer_data, "config", "KlipperScreen.conf")
+        text = _read_file(conf)
+        if text is None or KS_MENU_START not in text:
+            return False
+        new = strip_marker_block(text, KS_MENU_START, KS_MENU_END)
+        if new is None:
+            ui.warn("в %s есть начало блока alps-menu, но нет конца: правьте файл вручную" % conf)
+            return False
+        if self.o.dry_run:
+            ui.info("[dry-run] убрать пункт «ALPS» из меню KlipperScreen (%s)" % conf)
+            return True
+        new = re.sub(r"\n{3,}", "\n\n", new)
+        cfgfile.atomic_write(conf, new, backup=True)
+        ui.ok("пункт «ALPS» убран из меню KlipperScreen (%s)" % conf)
+        return True
 
     def uninstall(self) -> int:
         o = self.o
@@ -828,6 +911,9 @@ class AlpsDisplay:
                     ui.ok("удалён %s" % p)
             else:
                 ui.warn("%s создан не нами, не удаляю" % p)
+        ks_touched = self._strip_ks_menu()
+        if ks_touched and not o.dry_run:
+            self._restart_ks()
         if state == "active" and not o.dry_run:
             ui.step("Перезапуск Klipper")
             rc = _restart_klipper(self.runner, o.moonraker_url)

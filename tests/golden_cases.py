@@ -666,19 +666,24 @@ def _alps_env(ctx, **extra):
 
 @case("integrations/alps_display")
 def _(ctx):
-    """Показания ALPS: dry-run, установка на 2 датчика, повтор и удаление."""
+    """Показания ALPS: dry-run, установка на 2 датчика (с KlipperScreen.conf - с пунктом меню
+    «ALPS»), повтор и удаление."""
     ctx.slow = True
     _alps_printer(ctx)
     ctx.touch_byid(*ALPS2)
     env = _alps_env(ctx)
+    ctx.write("pd/config/KlipperScreen.conf",
+              "[main]\ntheme: material-dark\n\n"
+              "#~# --- Do not edit below this line. This section is auto generated --- #~#\n"
+              "#~#\n#~# [main]\n#~# theme = material-dark\n")
     ctx.run("install_alps_display.sh", ["--dry-run", "-y"], env=env)
     ctx.dump_tree("pd/config", full_globs=())
     ctx.run("install_alps_display.sh", ["-y"], env=env)
-    ctx.dump_tree("pd/config", full_globs=("alps_display.cfg",))
+    ctx.dump_tree("pd/config", full_globs=("alps_display.cfg", "KlipperScreen.conf"))
     ctx.run("install_alps_display.sh", ["-y"], env=env, title="$ install_alps_display.sh -y (повтор)")
     ctx.dump_tree("pd/config", full_globs=("alps_display.cfg",))
     ctx.run("install_alps_display.sh", ["-y", "--uninstall"], env=env)
-    ctx.dump_tree("pd/config", full_globs=())
+    ctx.dump_tree("pd/config", full_globs=("KlipperScreen.conf",))
 
 
 @case("integrations/alps_display_manual")

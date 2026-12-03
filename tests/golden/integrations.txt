@@ -11,6 +11,7 @@ $ install_alps_display.sh --dry-run -y
 
 == Подключение в printer.cfg ==
 [dry-run] [include alps_display.cfg] в <CASE>/pd/config/printer.cfg
+[dry-run] добавить пункт «ALPS» в меню KlipperScreen (<CASE>/pd/config/KlipperScreen.conf)
 
 == Перезапуск Klipper ==
 [dry-run] systemctl restart klipper
@@ -21,6 +22,7 @@ $ install_alps_display.sh --dry-run -y
 Включите вывод: ALPS_WATCH_START (стоп: ALPS_WATCH_STOP), разовое чтение: ALPS_READ, обнуление: ALPS_TARE
 Удалить: <INSTALL>/install_alps_display.sh --uninstall
 ## дерево pd/config
+KlipperScreen.conf	146	d5b86bdf3ea995a9
 chamber_heater.cfg	56595	54aec41f75adcf51
 electronics_octopus_pro_v1.1_h723_5x2240_2xH36v1.3.cfg	7510	db46de426f3249e0
 printer.cfg	19967	e0c05fd444da0839
@@ -38,6 +40,8 @@ $ install_alps_display.sh -y
 
 == Подключение в printer.cfg ==
 подключён [include alps_display.cfg]
+пункт «ALPS» добавлен в меню KlipperScreen (<CASE>/pd/config/KlipperScreen.conf)
+KlipperScreen перезапущен
 
 == Перезапуск Klipper ==
 Klipper перезапущен, состояние ready
@@ -50,13 +54,48 @@ Klipper перезапущен, состояние ready
 Включите вывод: ALPS_WATCH_START (стоп: ALPS_WATCH_STOP), разовое чтение: ALPS_READ, обнуление: ALPS_TARE
 Удалить: <INSTALL>/install_alps_display.sh --uninstall
 ## дерево pd/config
+KlipperScreen.conf	833	c4fde176f38f2c6d
 alps_display.cfg	4231	231c30263162da16
 chamber_heater.cfg	56595	54aec41f75adcf51
 electronics_octopus_pro_v1.1_h723_5x2240_2xH36v1.3.cfg	7510	db46de426f3249e0
 printer.cfg	19994	006e4f453c23400e
 printer_base.cfg	148	774f7bb86919fc4e
 postprocessing/fast_tool_swaps.py	46	c7f5ccbccc916b36
+KlipperScreen.conf.bak-<ДАТА>	(резервная копия)
 printer.cfg.bak-<ДАТА>	(резервная копия)
+## файл KlipperScreen.conf
+[main]
+theme: material-dark
+
+
+# >>> alps-menu >>> (ставит install_alps_display.sh; удаляется: install_alps_display.sh --uninstall)
+[menu __main alps]
+name: ALPS
+icon: filament
+enable: {{ 'load_cell alps_t0' in printer.config_sections }}
+
+[menu __main alps show]
+name: Показывать вес
+method: printer.gcode.script
+params: {"script":"ALPS_WATCH_START"}
+
+[menu __main alps hide]
+name: Скрыть вес
+method: printer.gcode.script
+params: {"script":"ALPS_WATCH_STOP"}
+
+[menu __main alps tare]
+name: Обнулить датчики
+confirm: Обнулить (тарировать) оба датчика ALPS?
+method: printer.gcode.script
+params: {"script":"ALPS_TARE"}
+# <<< alps-menu <<<
+
+#~# --- Do not edit below this line. This section is auto generated --- #~#
+#~#
+#~# [main]
+#~# theme = material-dark
+
 ## файл alps_display.cfg
 # VOSTOK-ALPS-DISPLAY (ставит install_alps_display.sh; тарировку и правки — ниже шапки)
 #
@@ -153,6 +192,7 @@ $ install_alps_display.sh -y (повтор)
 
 == Подключение в printer.cfg ==
 [include alps_display.cfg] уже подключён
+пункт «ALPS» в меню KlipperScreen уже есть
 
 == Перезапуск Klipper ==
 Klipper перезапущен, состояние ready
@@ -165,12 +205,14 @@ Klipper перезапущен, состояние ready
 Включите вывод: ALPS_WATCH_START (стоп: ALPS_WATCH_STOP), разовое чтение: ALPS_READ, обнуление: ALPS_TARE
 Удалить: <INSTALL>/install_alps_display.sh --uninstall
 ## дерево pd/config
+KlipperScreen.conf	833	c4fde176f38f2c6d
 alps_display.cfg	4231	231c30263162da16
 chamber_heater.cfg	56595	54aec41f75adcf51
 electronics_octopus_pro_v1.1_h723_5x2240_2xH36v1.3.cfg	7510	db46de426f3249e0
 printer.cfg	19994	006e4f453c23400e
 printer_base.cfg	148	774f7bb86919fc4e
 postprocessing/fast_tool_swaps.py	46	c7f5ccbccc916b36
+KlipperScreen.conf.bak-<ДАТА>	(резервная копия)
 alps_display.cfg.bak-<ДАТА>	(резервная копия)
 printer.cfg.bak-<ДАТА>	(резервная копия)
 ## файл alps_display.cfg
@@ -262,17 +304,29 @@ $ install_alps_display.sh -y --uninstall
 == Удаление показаний ALPS ==
 [include alps_display.cfg] закомментирован
 удалён <CASE>/pd/config/alps_display.cfg
+пункт «ALPS» убран из меню KlipperScreen (<CASE>/pd/config/KlipperScreen.conf)
+KlipperScreen перезапущен
 
 == Перезапуск Klipper ==
 Klipper перезапущен
 ## дерево pd/config
+KlipperScreen.conf	146	d5b86bdf3ea995a9
 chamber_heater.cfg	56595	54aec41f75adcf51
 electronics_octopus_pro_v1.1_h723_5x2240_2xH36v1.3.cfg	7510	db46de426f3249e0
 printer.cfg	19995	ecd1df1a0e30e1c8
 printer_base.cfg	148	774f7bb86919fc4e
 postprocessing/fast_tool_swaps.py	46	c7f5ccbccc916b36
+KlipperScreen.conf.bak-<ДАТА>	(резервная копия)
 alps_display.cfg.bak-<ДАТА>	(резервная копия)
 printer.cfg.bak-<ДАТА>	(резервная копия)
+## файл KlipperScreen.conf
+[main]
+theme: material-dark
+
+#~# --- Do not edit below this line. This section is auto generated --- #~#
+#~#
+#~# [main]
+#~# theme = material-dark
 @@@@ CASE integrations/alps_display_conflict
 $ install_alps_display.sh -y
 # rc=1

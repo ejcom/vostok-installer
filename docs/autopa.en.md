@@ -69,6 +69,14 @@ Fluidd status card and on the KlipperScreen main screen while printing. The macr
 (one-shot read), `ALPS_TARE`, `ALPS_WATCH_START`, `ALPS_WATCH_STOP` and `ALPS_WATCH_TOGGLE` are
 available in the KlipperScreen macro panel.
 
+The command also adds an **«ALPS»** item to the KlipperScreen main menu (a block in the user part of
+`KlipperScreen.conf`, before the machine `#~#` block; removed by `--uninstall`): a sub-menu with
+"Show weight" (`ALPS_WATCH_START`), "Hide weight" (`ALPS_WATCH_STOP`) and "Zero the sensors"
+(`ALPS_TARE`, with a confirmation). The item is only visible when the readings are configured —
+its `enable` checks for `load_cell alps_t0` among the printer config sections. If
+`KlipperScreen.conf` does not exist yet, the item is not added (the macros work without it);
+KlipperScreen is restarted for the item to appear.
+
 Until a sensor is calibrated, the line shows a dash «—» instead of the weight.
 
 ### Calibration

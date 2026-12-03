@@ -140,6 +140,40 @@ class DisplayTest(Base):
         self.assertEqual(self.printer_text(), MCU2 + CELL)      # ничего не меняли
         self.assertEqual(self.runner.calls, [])
 
+    def test_ks_menu_added_repeat_and_removed(self):
+        ksconf = self.pd / "config" / "KlipperScreen.conf"
+        unit = self.tmp / "KlipperScreen.service"
+        unit.write_text("unit\n", encoding="utf-8")
+        ksconf.write_text("[main]\ntheme: material-dark\n\n" + ax.KS_SAVED_MARK +
+                          "\n#~# [main]\n#~# theme = material-dark\n", encoding="utf-8")
+        with mock.patch.object(ax, "KS_SERVICE_FILE", str(unit)):
+            rc, out, err = self.call(self.disp().run)
+            self.assertEqual(rc, 0)
+            self.assertIn(("restart", "KlipperScreen"), self.runner.systemctl_calls)
+            # повтор: пункт уже есть - KlipperScreen не перезапускается снова (klipper - да, по замыслу)
+            rc, out, err = self.call(self.disp().run)
+            self.assertIn("пункт «ALPS» в меню KlipperScreen уже есть", out)
+            self.assertEqual([c for c in self.runner.systemctl_calls if c[1] == "KlipperScreen"],
+                             [("restart", "KlipperScreen")])
+        text = ksconf.read_text(encoding="utf-8")
+        self.assertIn("[menu __main alps show]", text)
+        self.assertIn("params: {\"script\":\"ALPS_TARE\"}", text)
+        self.assertLess(text.index("# >>> alps-menu >>>"), text.index(ax.KS_SAVED_MARK))  # до машинного блока
+        self.assertIn("theme: material-dark", text)                     # чужое не тронуто
+        # удаление: блок убран, [main] и машинный блок целы
+        with mock.patch.object(ax, "KS_SERVICE_FILE", str(unit)):
+            rc, out, err = self.call(self.disp(uninstall=True).run)
+        text = ksconf.read_text(encoding="utf-8")
+        self.assertNotIn("alps-menu", text)
+        self.assertNotIn("[menu __main alps", text)
+        self.assertIn(ax.KS_SAVED_MARK, text)
+        self.assertIn("theme: material-dark", text)
+
+    def test_ks_menu_skipped_without_ks_conf(self):
+        rc, out, err = self.call(self.disp().run)
+        self.assertIn("KlipperScreen.conf нет", out)
+        self.assertNotIn(("restart", "KlipperScreen"), self.runner.systemctl_calls)
+
     def test_install_and_repeat_and_uninstall(self):
         with self.moon():
             rc, out, err = self.call(self.disp().run)
