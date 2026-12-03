@@ -423,6 +423,39 @@ def remove_section(cfg_path, name: str, comment: str = "", backup: bool = True) 
     return True
 
 
+def remove_autosave_sections(cfg_path, names, backup: bool = True) -> List[str]:
+    """Убрать из машинного блока SAVE_CONFIG (строки «#*# …») записи секций с именами names:
+    заголовок «#*# [name]» и его строки до следующего «#*# [». Возвращает убранные имена;
+    блока или совпадений нет - файл не меняется, пустой список. Нужно при удалении секций,
+    которые SAVE_CONFIG успел сохранить в printer.cfg: запись без секции в конфиге («Option
+    'sensor_type' must be specified») не даст Klipper стартовать. Прочие записи блока
+    (другие секции, заголовок, строки-разделители «#*#») не трогаются."""
+    wanted = {_name(n) for n in names}
+    lines = _read_text(cfg_path).split("\n")
+    out: List[str] = []
+    removed: List[str] = []
+    skipping = False
+    for ln in lines:
+        if ln.startswith("#*# <"):            # шапка блока SAVE_CONFIG
+            skipping = False
+            out.append(ln)
+            continue
+        m = re.match(r"^#\*# \[([^\]]+)\]", ln)
+        if m:
+            skipping = _name(m.group(1)) in wanted
+            if skipping:
+                removed.append(_name(m.group(1)))
+                continue
+        elif skipping and not ln.startswith("#*#"):
+            skipping = False                   # машинный блок кончился (правка после него)
+        if skipping:
+            continue
+        out.append(ln)
+    if removed:
+        atomic_write(cfg_path, "\n".join(out), backup=backup)
+    return removed
+
+
 def module_remove_include(cfg_path, file: str, backup: bool = True) -> None:
     """Закомментировать строку [include file] (обратное к module_add_include: повторная установка
     раскомментирует её). Активной строки нет - файл не меняется."""

@@ -158,7 +158,7 @@ _STRINGS: Dict[str, Dict[str, str]] = {
     "wz.stage.theme": {"ru": "Темы", "en": "Themes"},
     "wz.stage.autopa": {"ru": "AutoPA — калибровка PA по датчику (сторонний)",
                         "en": "AutoPA — PA calibration (third-party)"},
-    "wz.stage.alpsdisp": {"ru": "Показания ALPS в строке статуса", "en": "ALPS readings in the status line"},
+    "wz.stage.alpsdisp": {"ru": "Показания ALPS в датчиках", "en": "ALPS readings in the sensors card"},
     "wz.opt.dry": {"ru": "Только показать план (dry-run)", "en": "Show the plan only (dry-run)"},
     "wz.opt.reflash": {"ru": "Перепрошить все платы заново (--reflash)", "en": "Reflash all boards (--reflash)"},
     "wz.opt.upgrade": {"ru": "apt upgrade перед установкой (--upgrade)", "en": "apt upgrade before install (--upgrade)"},

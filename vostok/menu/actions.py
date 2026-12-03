@@ -470,10 +470,10 @@ def status_autopa(f: Facts) -> str:
 
 
 def status_alps_display(f: Facts) -> str:
-    """включены / выключены: активный [include alps_display.cfg] или активная [load_cell alps_t0]
-    (показания, настроенные вручную)."""
+    """включены / выключены: активный [include alps_display.cfg] или обёртки [temperature_sensor …]
+    с sensor_type: load_cell_sensor (показания, настроенные вручную)."""
     if cfgfile.module_state(f.printer_cfg, alps_extras.ALPS_DISPLAY_FILE) == "active" \
-            or cfgfile.section_state(f.printer_cfg, "load_cell alps_t0") == "active":
+            or alps_extras.sensor_sections(f.printer_cfg):
         return i18n.tr("st.enabled")
     return i18n.tr("st.disabled")
 

@@ -62,7 +62,7 @@ class Options:
     check_can: bool = False
     yes: bool = False
     autopa: bool = False            # AutoPA - калибровка PA по тензодатчику (--autopa; вопрос - с умолчанием «нет»)
-    alps_display: bool = False      # показания ALPS в строке статуса Fluidd/KlipperScreen (--alps-display)
+    alps_display: bool = False      # показания ALPS в секции датчиков Fluidd/KlipperScreen (--alps-display)
     no_autopa: bool = False         # явный отказ: не устанавливать и не спрашивать (--no-autopa)
     no_alps_display: bool = False   # явный отказ (--no-alps-display)
 

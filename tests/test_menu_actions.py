@@ -471,8 +471,15 @@ class TestStatuses(Sandbox):
         self.assertEqual(actions.status_alps_display(f), i18n.tr("st.enabled"))
         cfg.write_text("[mcu alps]\nserial: /dev/ttyUSB1\n#[include alps_display.cfg]\n", encoding="utf-8")
         self.assertEqual(actions.status_alps_display(f), i18n.tr("st.disabled"))  # закомментирован
-        cfg.write_text("[mcu alps]\nserial: /dev/ttyUSB1\n[load_cell alps_t0]\n", encoding="utf-8")
-        self.assertEqual(actions.status_alps_display(f), i18n.tr("st.enabled"))   # настроено вручную
+        # настроено вручную: обёртка с sensor_type load_cell_sensor (в printer.cfg или include)
+        cfg.write_text("[mcu alps]\nserial: /dev/ttyUSB1\n"
+                       "[temperature_sensor alps_t0]\nsensor_type: load_cell_sensor\nload_cell: alps_t0\n",
+                       encoding="utf-8")
+        self.assertEqual(actions.status_alps_display(f), i18n.tr("st.enabled"))
+        # обычная temperature_sensor - не показания
+        cfg.write_text("[mcu alps]\nserial: /dev/ttyUSB1\n"
+                       "[temperature_sensor alps_t0]\nsensor_type: temperature_mcu\n", encoding="utf-8")
+        self.assertEqual(actions.status_alps_display(f), i18n.tr("st.disabled"))
 
 
 if __name__ == "__main__":

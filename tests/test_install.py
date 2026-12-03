@@ -973,12 +973,12 @@ class TestSummary(Base):
         install.print_summary(c)
         t = self.text()
         self.assertIn("  3. ALPS:\n     - зонд: раскомментируйте блок [static_pwm_clock alps_clk]/[load_cell_probe] в "
-                      "electronics_*.cfg и выполните LOAD_CELL_CALIBRATE (зонд и показания на одном датчике вместе "
-                      "не работают);", t)
-        self.assertIn("     - показания в строке статуса Fluidd/KlipperScreen: по желанию - %s/install_alps_display.sh "
+                      "electronics_*.cfg и выполните LOAD_CELL_CALIBRATE (при включённом зонде показания берутся из него "
+                      "- install_alps_display.sh);", t)
+        self.assertIn("     - показания (вес, г) в секции датчиков Fluidd/KlipperScreen: по желанию - %s/install_alps_display.sh "
                       "или меню -> Показания ALPS;" % d, t)
-        self.assertIn("       пока у [load_cell ...] нет reference_tare_counts, показаний не будет: ALPS_TARE обнуляет "
-                      "до перезапуска (число из ответа впишите в reference_tare_counts) или LOAD_CELL_CALIBRATE "
+        self.assertIn("       пока нет counts_per_gram/reference_tare_counts, во фронтах -273.2: ALPS_TARE обнуляет "
+                      "до перезапуска (число из ответа - в printer.cfg) или LOAD_CELL_CALIBRATE "
                       "LOAD_CELL=alps_t0 (сохранит сам);", t)
         self.assertIn("     - AutoPA: по желанию - %s/install_autopa.sh или меню -> AutoPA." % d, t)
         self.out.seek(0), self.out.truncate()
@@ -986,8 +986,8 @@ class TestSummary(Base):
         c = self.ctx(alps=2, autopa=True, alps_display=True)      # включены флагами
         install.print_summary(c)
         t = self.text()
-        self.assertIn("     - показания в строке статуса Fluidd/KlipperScreen: включены - ALPS_WATCH_START / "
-                      "ALPS_WATCH_STOP;", t)
+        self.assertIn("     - показания (вес, г) в секции датчиков Fluidd/KlipperScreen: включены - обнуление ALPS_TARE "
+                      "(KlipperScreen: пункт меню «ALPS»);", t)
         self.assertIn("     - AutoPA: установлен - http://<адрес принтера>/autopa/.", t)
         self.assertNotIn("install_autopa.sh или меню", t)
         # сбой этапа: флаг сброшен stage'ем - в итогах «по желанию», а не «установлен»

@@ -4,9 +4,10 @@
 AutoPA не вендорится: репозиторий https://github.com/G0BL1N/autopa (AGPL-3.0, experimental)
 клонируется, его install.sh запускается с отключённым stdin (сам задаёт вопросы при tty) и с env
 KLIPPER/KLIPPER_ENV/CONFIG_DIR; секцию [autopa] и рестарты добавляем сами. Показания ALPS - файл
-alps_display.cfg (шаблон templates/alps_display.cfg, плейсхолдеры @T1_*@ подставляются только
-str.replace: в макросах фигурные скобки Jinja) + [include] в printer.cfg. Запросы к Moonraker -
-через update.Moonraker; правки конфигов - cfgfile (атомарно, .bak-<дата>).
+alps_display.cfg (шаблон templates/alps_display.cfg, плейсхолдеры @SENSORS@/@TARE@ подставляются
+%-форматированием) + [include] в printer.cfg + симлинк klippy/extras/load_cell_sensor.py
+(вес - как «температура» объекта temperature_sensor, см. шапку extras/load_cell_sensor.py).
+Запросы к Moonraker - через update.Moonraker; правки конфигов - cfgfile (атомарно, .bak-<дата>).
 """
 from __future__ import annotations
 
@@ -38,34 +39,22 @@ KS_SERVICE_FILE = "/etc/systemd/system/KlipperScreen.service"
 KS_MENU_START = "# >>> alps-menu >>> (ставит install_alps_display.sh; удаляется: install_alps_display.sh --uninstall)"
 KS_MENU_END = "# <<< alps-menu <<<"
 # Пункт «ALPS» в главном меню KlipperScreen: пишется в пользовательскую часть KlipperScreen.conf
-# (до машинного блока #~#). enable - Jinja2 самого KlipperScreen: пункт прячется, когда показаний нет.
+# (до машинного блока #~#). enable - Jinja2 самого KlipperScreen: пункт прячется, когда макроса
+# ALPS_TARE нет (единственный источник - зонд: макрос не пишется, пункт скрывается).
 KS_MENU_BLOCK = KS_MENU_START + """
 [menu __main alps]
-name: ALPS
+name: ALPS — обнулить датчики
 icon: filament
-enable: {{ 'load_cell alps_t0' in printer.config_sections }}
-
-[menu __main alps show]
-name: Показывать вес
-method: printer.gcode.script
-params: {"script":"ALPS_WATCH_START"}
-
-[menu __main alps hide]
-name: Скрыть вес
-method: printer.gcode.script
-params: {"script":"ALPS_WATCH_STOP"}
-
-[menu __main alps tare]
-name: Обнулить датчики
-confirm: Обнулить (тарировать) оба датчика ALPS?
+confirm: Обнулить (тарировать) датчики ALPS?
+enable: {{ 'gcode_macro ALPS_TARE' in printer.config_sections }}
 method: printer.gcode.script
 params: {"script":"ALPS_TARE"}
 """ + KS_MENU_END
-AUTOPA_COMMENT = "# AutoPA — автоматическая калибровка Pressure Advance по тензодатчику" \
-                 " (https://github.com/G0BL1N/autopa)"
-# блок второго датчика в alps_display.cfg (плейсхолдеры @T1_SECTIONS@ подставляются кодом;
-# ведущий \n - пустая строка перед блоком, замена съедает перевод строки плейсхолдера)
-T1_SECTIONS_TMPL = """
+# Блок датчика ([static_pwm_clock] + [load_cell]) - только когда определения [load_cell <датчик>]
+# нет в другом файле цепочки. counts_per_gram/reference_tare_counts закомментированы не случайно:
+# SAVE_CONFIG не сохраняет параметр, заданный во включённом файле («conflicts with included
+# value»), - свои значения пишут в printer.cfg после include или калибруют (SAVE_CONFIG).
+HW_TMPL = """
 [static_pwm_clock %(clk)s]
 pin: %(mcu)s:PA3
 frequency: 8000000
@@ -78,9 +67,31 @@ data_ready_pin: %(mcu)s:PB6
 gain: 128
 adc_channel: 0
 pwm_clock: static_pwm_clock %(clk)s
-counts_per_gram: 138 # из блока [load_cell_probe] (electronics_*.cfg); если там другое значение — возьмите своё
+#counts_per_gram: 138 # из блока [load_cell_probe] (electronics_*.cfg); если там другое — возьмите своё
 #reference_tare_counts: <число из ответа LOAD_CELL_TARE>  # или LOAD_CELL_CALIBRATE LOAD_CELL=%(cell)s — сохранит сам
 """
+# Обёртка датчика: вес как «температура» (подпись «°C» зашита во фронтах, число - граммы)
+SENSOR_TMPL = """
+# вес датчика как «температура»: во фронтах «Alps %(side)s …°C» = граммы
+[temperature_sensor %(cell)s]
+sensor_type: load_cell_sensor
+%(source)s
+"""
+# Включающая секция - раньше всех обёрток (Klipper читает секции по порядку); не пишется,
+# когда [load_cell_sensor] уже включён в другом файле цепочки
+ENABLER_TMPL = """# Включающая секция: регистрирует sensor_type load_cell_sensor. Должна идти РАНЬШЕ всех
+# секций [temperature_sensor …] с этим sensor_type (Klipper читает секции по порядку).
+[load_cell_sensor]
+"""
+# Макрос обнуления - только для датчиков с [load_cell] (зонд тарируется сам перед касанием)
+TARE_TMPL = """
+[gcode_macro ALPS_TARE]
+description: Обнулить (тарировать) датчики ALPS
+gcode:
+%(cmds)s
+"""
+AUTOPA_COMMENT = "# AutoPA — автоматическая калибровка Pressure Advance по тензодатчику" \
+                 " (https://github.com/G0BL1N/autopa)"
 
 USAGE_AUTOPA = """\
 Использование: install_autopa.sh [опции]
@@ -113,22 +124,27 @@ autopa] в moonraker.conf), добавляет секцию [autopa] в printer.
 USAGE_ALPS_DISPLAY = """\
 Использование: install_alps_display.sh [опции]
 
-Показания датчиков ALPS (вес в граммах) в строке статуса Fluidd и KlipperScreen:
-файл alps_display.cfg (шаблон установщика, [load_cell alps_t0/alps_t1] и макросы
-ALPS_TARE/ALPS_READ/ALPS_WATCH_*) записывается в config и подключается в printer.cfg.
-Датчики определяются по printer.cfg: [mcu alps], [mcu alps_t1] (serial ...stm32f072xb...).
-Несовместимо с зондом [load_cell_probe] на тех же датчиках (проверяется перед записью).
+Показания датчиков ALPS (вес в граммах) в секции датчиков фронтов — карточка датчиков Fluidd
+и панель температуры KlipperScreen (подпись «°C» зашита во фронтах: «Alps T0 25.3°C» = 25.3 г,
+показания без калибровки видны как -273.2). Пишется файл alps_display.cfg ([load_cell
+alps_t0/alps_t1] или показания из зонда [load_cell_probe], обёртки [temperature_sensor …] с
+sensor_type load_cell_sensor и макрос ALPS_TARE), подключается в printer.cfg, модуль Klipper
+ставится симлинком klippy/extras/load_cell_sensor.py. Датчики определяются по printer.cfg:
+[mcu alps], [mcu alps_t1] (serial ...stm32f072xb...); нужен форк Klipper с load_cell
+(dmbutyugin/generic-cartesian).
 
   --printer-data DIR  каталог printer_data (по умолчанию ~/printer_data)
+  --klipper-dir DIR   каталог Klipper (по умолчанию ~/klipper)
   --moonraker-url URL адрес Moonraker (по умолчанию http://localhost:7125)
-  --force             перезаписать чужой alps_display.cfg
-  --uninstall         закомментировать [include alps_display.cfg] и удалить наш файл
+  --force             перезаписать чужой alps_display.cfg и заменить чужой load_cell_sensor.py
+  --uninstall         закомментировать [include alps_display.cfg], удалить наш файл, пункт меню
+                      KlipperScreen, симлинк модуля и записи датчиков из SAVE_CONFIG
   --dry-run           ничего не менять, только показать план
   -y, --yes           не задавать вопросов
   -V, --version       показать версию установщика
   -h, --help          эта справка
 
-Переменные окружения: PRINTER_DATA, MOONRAKER_URL.
+Переменные окружения: PRINTER_DATA, KLIPPER_DIR, MOONRAKER_URL.
 """
 
 
@@ -153,6 +169,73 @@ def load_cell_sections(cfg_path) -> List[str]:
     """Активные имена секций [load_cell …]/[load_cell_probe …] (printer.cfg с include), в порядке файлов."""
     return [s.name for s in cfgfile.sections(cfgfile.read_with_includes(cfg_path))
             if s.name.split(" ", 1)[0] in ("load_cell", "load_cell_probe")]
+
+
+def sensor_sections(cfg_path) -> List[str]:
+    """Активные имена секций [temperature_sensor …] с sensor_type: load_cell_sensor
+    (printer.cfg с include) - обёртки показаний, наши или настроенные вручную."""
+    text = _read_file(cfg_path)
+    if text is None:
+        return []
+    return [s.name for _, t in cfgfile.include_chain(text, cfg_path)
+            for s in cfgfile.sections(t)
+            if s.name.startswith("temperature_sensor ")
+            and s.opts.get("sensor_type") == "load_cell_sensor"]
+
+
+def probe_mcu(sec: cfgfile.Section) -> str:
+    """Плата зонда [load_cell_probe]: префикс до «:» у cs_pin/dout_pin («alps:PA15» -> alps).
+    Пусто - пина с платой нет (зонд не на ALPS-плате, показания из него не взять)."""
+    for k in ("cs_pin", "dout_pin"):
+        v = re.sub(r"^[!^~\s]+", "", sec.opts.get(k, ""))
+        if ":" in v:
+            mcu = v.split(":", 1)[0].strip()
+            if mcu:
+                return mcu
+    return ""
+
+
+def split_save_block(text: str) -> Tuple[str, str]:
+    """(тело, блок) текста с машинным блоком SAVE_CONFIG (строки «#*# …»): блок - от первой
+    строки «#*# <» до конца ('' - блока нет), тело заканчивается ровно одним \\n."""
+    lines = text.split("\n")
+    pos = next((i for i, ln in enumerate(lines) if ln.startswith("#*# <")), None)
+    if pos is None:
+        body = text.rstrip("\n")
+        return (body + "\n" if body else ""), ""
+    body = "\n".join(lines[:pos]).rstrip("\n")
+    return (body + "\n" if body else ""), "\n".join(lines[pos:]).rstrip("\n")
+
+
+def autosave_headers(cfg_path, names: List[str]) -> List[str]:
+    """Какие из names сейчас записаны в блоке SAVE_CONFIG файла (строки «#*# [name]»)."""
+    text = _read_file(cfg_path) or ""
+    return [n for n in names if re.search(r"^#\*# \[%s\]" % re.escape(n), text, re.M)]
+
+
+def _file_items(text: str) -> List[Tuple[str, object]]:
+    """Элементы файла в порядке их чтения Klipper: ("incl", спецификация include) или
+    ("sec", cfgfile.Section). Как cfgfile.sections, но include-строки не пропускаются."""
+    res: List[Tuple[str, object]] = []
+    cur = None
+    for ln in text.split("\n"):
+        m = re.match(r"^\s*\[include[ \t]+([^\]]+)\]", ln)
+        if m:
+            cur = None
+            res.append(("incl", m.group(1).strip()))
+            continue
+        m = cfgfile.HDR.match(ln)
+        if m:
+            cur = cfgfile.Section(cfgfile._name(m.group(1)))
+            res.append(("sec", cur))
+            continue
+        if cur is None or ln[:1] in ("#", ";") or ":" not in ln or ln[:1] in (" ", "\t"):
+            continue
+        k, _, v = ln.partition(":")
+        k = k.strip()
+        cur.items.append((k, v))
+        cur.opts[k] = v.split(" #")[0].split("\t#")[0].strip()
+    return res
 
 
 def strip_marker_block(text: str, start: str, end: str) -> Optional[str]:
@@ -639,8 +722,22 @@ def main_autopa(argv: List[str]) -> int:
 # --------------------------------------------------------------------------- показания ALPS
 
 @dataclass
+class SensorPlan:
+    """Что писать в alps_display.cfg для одного датчика: source - источник показаний
+    (load_cell|probe); hw - нужен ли блок [static_pwm_clock]+[load_cell], sensor - нужна ли
+    обёртка [temperature_sensor] (False, когда секция уже определена в другом файле цепочки)."""
+    mcu: str
+    cell: str
+    side: str
+    source: str
+    hw: bool
+    sensor: bool
+
+
+@dataclass
 class AlpsDisplayOptions:
     printer_data: str = ""
+    klipper_dir: str = ""
     moonraker_url: str = ""
     force: bool = False
     uninstall: bool = False
@@ -649,7 +746,8 @@ class AlpsDisplayOptions:
 
 
 class AlpsDisplay:
-    """install_alps_display.sh: alps_display.cfg ([load_cell …] + макросы ALPS_*) в config и printer.cfg."""
+    """install_alps_display.sh: alps_display.cfg ([load_cell …]/обёртки [temperature_sensor …]
+    с sensor_type load_cell_sensor, макрос ALPS_TARE) + [include] + симлинк модуля Klipper."""
 
     def __init__(self, o: AlpsDisplayOptions, install_dir: Path = INSTALL_DIR, runner: Optional[Runner] = None,
                  http: Callable = http_request, prog: Optional[str] = None) -> None:
@@ -661,8 +759,13 @@ class AlpsDisplay:
         self.cfg = os.path.join(o.printer_data, "config", "printer.cfg")
         self.path = os.path.join(o.printer_data, "config", ALPS_DISPLAY_FILE)
         self.template = self.install_dir / "templates" / ALPS_DISPLAY_FILE
+        self.module_file = self.install_dir / "extras" / "load_cell_sensor.py"
+        self.extras_path = os.path.join(o.klipper_dir, "klippy", "extras", "load_cell_sensor.py")
         self.mcus: List[str] = []      # имена секций [mcu …] с serial …stm32f072xb…, в порядке файла
         self.cells: List[str] = []     # имена датчиков ([load_cell …])
+        self.plan: List[SensorPlan] = []
+        self.enabler_elsewhere = False  # [load_cell_sensor] уже включён в другом файле
+        self.tare_elsewhere = False     # макрос ALPS_TARE уже определён в другом файле
         self.rendered = ""
 
     # -- датчики и «что уже есть»
@@ -672,47 +775,113 @@ class AlpsDisplay:
         return [name[4:].strip() for name, key, val in cfgfile.list_mcus(self.cfg)
                 if name.startswith("mcu ") and "stm32f072xb" in val.lower()]
 
-    def _cell_file_sections(self) -> List[Tuple[str, str]]:
-        """[(базовое имя файла, имя секции)] активных [load_cell …]/[load_cell_probe …] по цепочке include."""
+    def _chain(self) -> List[Tuple[str, str]]:
+        """Цепочка (realpath, текст) printer.cfg с include (наш файл попадает, только когда подключён)."""
         text = _read_file(self.cfg)
-        if text is None:
-            return []
-        res = []
-        for path, t in cfgfile.include_chain(text, self.cfg):
-            for s in cfgfile.sections(t):
-                if s.name.split(" ", 1)[0] in ("load_cell", "load_cell_probe"):
-                    res.append((os.path.basename(path), s.name))
-        return res
+        return cfgfile.include_chain(text, self.cfg) if text is not None else []
 
-    def _manual(self) -> Optional[Tuple[str, str]]:
-        """(файл, имя) активной [load_cell …] на датчике ALPS вне нашего файла, если [include] ещё
-        не подключён - показания уже настроены вручную, наш файл не нужен."""
-        if cfgfile.module_state(self.cfg, ALPS_DISPLAY_FILE) != "none":
-            return None
-        for f, s in self._cell_file_sections():
-            if s in ("load_cell %s" % c for c in self.cells):
-                return f, s
-        return None
+    def _classify(self) -> None:
+        """План по датчикам + что уже определено в других файлах цепочки. Наш файл исключается:
+        его прошлый рендер не считается «настроено вручную». Зонд-источник: [load_cell_probe]
+        на плате ALPS датчика даёт probe; [load_cell] на датчике в другом файле - наш блок не нужен."""
+        self.enabler_elsewhere = self.tare_elsewhere = False
+        self.plan = []
+        ours = os.path.realpath(self.path)
+        active = set()          # имена активных секций вне нашего файла
+        wrappers = {}           # temperature_sensor <имя> -> sensor_type
+        probe_mcus = set()
+        for path, t in self._chain():
+            if os.path.realpath(path) == ours:
+                continue
+            for s in cfgfile.sections(t):
+                active.add(s.name)
+                if s.name.startswith("temperature_sensor "):
+                    wrappers[s.name] = s.opts.get("sensor_type", "")
+                elif s.name == "load_cell_probe":
+                    m = probe_mcu(s)
+                    if not m:
+                        ui.warn("у зонда [load_cell_probe] пин без платы (cs_pin/dout_pin):"
+                                " не ALPS - показания из него не берём")
+                    elif m in self.mcus:
+                        probe_mcus.add(m)
+                    else:
+                        ui.warn("зонд [load_cell_probe] на плате %s - это не ALPS: показания"
+                                " из него не берём" % m)
+        self.enabler_elsewhere = "load_cell_sensor" in active
+        self.tare_elsewhere = "gcode_macro ALPS_TARE" in active
+        for mcu, cell in zip(self.mcus, self.cells):
+            have = "load_cell %s" % cell in active
+            src = "load_cell" if (have or mcu not in probe_mcus) else "probe"
+            if have and mcu in probe_mcus:
+                ui.warn("на %s и зонд [load_cell_probe], и [load_cell %s] - вместе они не работают"
+                        " (пины общие): Klipper с таким конфигом не стартует" % (mcu, cell))
+            wrapper = "temperature_sensor %s" % cell
+            if wrapper in wrappers and wrappers[wrapper] != "load_cell_sensor":
+                ui.warn("[%s] уже есть с другим sensor_type (%s): обёртку не пишу, показаний"
+                        " для этого датчика не будет" % (wrapper, wrappers[wrapper]))
+            self.plan.append(SensorPlan(mcu=mcu, cell=cell, side=side_of(cell), source=src,
+                                        hw=src == "load_cell" and not have,
+                                        sensor=wrapper not in active))
+
+    def _order_warn(self) -> str:
+        """Имя первой обёртки [temperature_sensor …] с sensor_type load_cell_sensor, которая идёт
+        в конфиге РАНЬШЕ секции [load_cell_sensor] (Klipper читает секции по порядку и фабрику ещё
+        не зарегистрировал): '' - порядок корректен. Include раскрывается на месте строки."""
+        chain = {}
+        for p, t in self._chain():
+            chain.setdefault(os.path.realpath(p), t)
+        if not chain:
+            return ""
+        order: List[Tuple[str, str]] = []
+        seen = set()
+
+        def walk(path: str, text: str) -> None:
+            rp = os.path.realpath(path)
+            if rp in seen:
+                return
+            seen.add(rp)
+            for kind, payload in _file_items(text):
+                if kind == "incl":
+                    cand = os.path.realpath(os.path.join(os.path.dirname(rp), str(payload)))
+                    if cand in chain:
+                        walk(cand, chain[cand])
+                else:
+                    order.append((payload.name, payload.opts.get("sensor_type", "")))
+
+        walk(self.cfg, self._chain()[0][1])
+        enabler = False
+        for name, st in order:
+            if name == "load_cell_sensor":
+                enabler = True
+            elif name.startswith("temperature_sensor ") and st == "load_cell_sensor" and not enabler:
+                return name
+        return ""
 
     def render(self) -> str:
-        """Шаблон под число датчиков. Только str.replace: в макросах фигурные скобки Jinja,
-        str.format недопустим. Один датчик - плейсхолдеры @T1_*@ убираются (упоминаний T1 не остаётся)."""
+        """Шаблон под план: блоки датчиков и обёртки в @SENSORS@, макрос обнуления в @TARE@.
+        Только %-форматирование: str.format недопустим из-за фигурных скобок Jinja в KS-блоке."""
         try:
             text = self.template.read_text(encoding="utf-8")
         except OSError as e:
             raise VostokError("не удалось прочитать %s: %s" % (self.template, e))
-        if len(self.cells) < 2:
-            for ph in ("@T1_SECTIONS@\n", "@T1_TARE@", "@T1_READ@", "@T1_STATUS@"):
-                text = text.replace(ph, "")
-            return text
-        mcu, cell = self.mcus[1], self.cells[1]
-        text = text.replace("@T1_SECTIONS@\n", T1_SECTIONS_TMPL % {"mcu": mcu, "cell": cell,
-                                                                   "clk": clock_of(cell)})
-        text = text.replace("@T1_TARE@", "\n    LOAD_CELL_TARE LOAD_CELL=%s" % cell)
-        text = text.replace("@T1_READ@", "\n    LOAD_CELL_READ LOAD_CELL=%s" % cell)
-        text = text.replace("@T1_STATUS@", " | %s: { printer['load_cell %s'].force_g |default('—') } g"
-                            % (side_of(cell), cell))
-        return text
+        secs = ""
+        for p in self.plan:
+            if p.hw:
+                secs += HW_TMPL % {"mcu": p.mcu, "cell": p.cell, "clk": clock_of(p.cell)}
+            if p.sensor:
+                secs += SENSOR_TMPL % {"cell": p.cell, "side": p.side,
+                                       "source": "load_cell_probe: True" if p.source == "probe"
+                                                 else "load_cell: %s" % p.cell}
+        tare = ""
+        cells = [p.cell for p in self.plan if p.source == "load_cell"]
+        if cells and not self.tare_elsewhere:
+            tare = TARE_TMPL % {"cmds": "\n".join("    LOAD_CELL_TARE LOAD_CELL=%s" % c for c in cells)}
+        text = text.replace("@ENABLER@\n", "" if self.enabler_elsewhere else ENABLER_TMPL)
+        text = text.replace("@SENSORS@\n", secs).replace("@TARE@\n", tare)
+        if "@" in text:
+            raise VostokError("в %s остался незаменённый плейсхолдер @: установщик сломан?"
+                              % self.template)
+        return text.rstrip("\n") + "\n"
 
     # -- установка
 
@@ -726,14 +895,58 @@ class AlpsDisplay:
             raise VostokError("в printer.cfg нет [mcu alps]: датчики ALPS не подключены")
         if not self.template.is_file():
             raise VostokError("нет %s (установщик сломан?)" % self.template)
-        probe = [(f, s) for f, s in self._cell_file_sections() if s.split(" ", 1)[0] == "load_cell_probe"]
-        if probe:
-            raise VostokError("зонд ALPS уже включён ([%s] в %s): показания ([load_cell]) на том же датчике"
-                              " не работают — закомментируйте блок зонда или откажитесь от показаний"
-                              % (probe[0][1], probe[0][0]))
-        ui.info("датчики: %s" % ", ".join("mcu %s → [load_cell %s] (%s)" % (m, c, side_of(c))
-                                          for m, c in zip(self.mcus, self.cells)))
+        if not self.module_file.is_file():
+            raise VostokError("нет %s (установщик сломан?)" % self.module_file)
+        extras = os.path.join(self.o.klipper_dir, "klippy", "extras")
+        if not os.path.isdir(extras):
+            raise VostokError("нет %s: Klipper не установлен? (--klipper-dir)" % extras)
+        if not os.path.isfile(os.path.join(extras, "load_cell.py")):
+            raise VostokError("в %s нет load_cell.py: нужен форк Klipper с поддержкой ALPS"
+                              " (dmbutyugin/generic-cartesian)" % extras)
+        self._classify()
+        ui.info("датчики: %s" % "; ".join(
+            "%s → [temperature_sensor %s] ← %s" % (
+                p.side, p.cell,
+                "[load_cell_probe]" if p.source == "probe" else
+                "[load_cell %s] (%s)" % (p.cell, "уже в конфиге" if not p.hw
+                                         else "пишем в %s" % ALPS_DISPLAY_FILE))
+            for p in self.plan))
+        if self.enabler_elsewhere:
+            ui.info("[load_cell_sensor] уже включён в конфиге - в файл не дублирую")
+        if self.tare_elsewhere:
+            ui.info("макрос ALPS_TARE уже определён в конфиге - в файл не дублирую")
+        bad = self._order_warn()
+        if bad:
+            ui.warn("[%s] идёт в конфиге раньше [load_cell_sensor]: Klipper не найдёт sensor_type"
+                    " - перенесите включающую секцию выше (в alps_display.cfg она первая)" % bad)
         ui.ok("проверки пройдены")
+
+    def step_module(self) -> int:
+        """Симлинк klippy/extras/load_cell_sensor.py -> файл установщика (модуль Klipper).
+        Занят не нами (чужой файл/симлинк) - без --force отказ."""
+        ui.step("Модуль Klipper load_cell_sensor")
+        link = self.extras_path
+        want = os.path.realpath(str(self.module_file))
+        if os.path.islink(link):
+            if os.path.realpath(link) == want:
+                ui.info("симлинк %s уже есть" % link)
+                return 0
+            if not self.o.force:
+                ui.warn("%s ведёт не в установщик (%s): не трогаю, запустите с --force"
+                        % (link, os.path.realpath(link)))
+                return 1
+        elif os.path.exists(link):
+            if not self.o.force:
+                ui.warn("%s занят не нами (не симлинк): не трогаю, запустите с --force" % link)
+                return 1
+        if self.o.dry_run:
+            ui.info("[dry-run] ln -s %s %s" % (self.module_file, link))
+            return 0
+        if os.path.lexists(link):
+            os.unlink(link)
+        os.symlink(want, link)
+        ui.ok("симлинк %s -> %s" % (link, self.module_file))
+        return 0
 
     def step_file(self) -> int:
         ui.step("Файл %s" % self.path)
@@ -744,7 +957,17 @@ class AlpsDisplay:
         if self.o.dry_run:
             ui.info("[dry-run] записать %s (шаблон на %d датчик(а))" % (self.path, len(self.cells)))
             return 0
-        bak = cfgfile.atomic_write(self.path, self.rendered, backup=True)
+        new = self.rendered
+        cur = _read_file(self.path)
+        if ours and cur is not None:
+            # машинный блок SAVE_CONFIG нашего файла (если успели вручную перенести) переносим
+            _, block = split_save_block(cur)
+            if block:
+                new = new.rstrip("\n") + "\n" + block + "\n"
+        if cur == new:
+            ui.info("файл уже актуален")
+            return 0
+        bak = cfgfile.atomic_write(self.path, new, backup=True)
         if bak is not None:
             ui.info("прежний файл сохранён: %s" % bak)
         ui.ok("записан %s" % self.path)
@@ -764,24 +987,31 @@ class AlpsDisplay:
         return 0
 
     def step_ks_menu(self) -> None:
-        """Пункт «ALPS» в главном меню KlipperScreen (показать/скрыть вес, обнулить датчики): блок
-        в пользовательской части KlipperScreen.conf, до машинного блока #~#. enable - Jinja2 самого
-        KlipperScreen: пункт прячет себя, когда показания в конфиге не настроены."""
+        """Пункт «ALPS» в главном меню KlipperScreen (обнулить датчики): блок в пользовательской
+        части KlipperScreen.conf, до машинного блока #~#. Прошлый наш блок (в т.ч. старого вида
+        с «Показывать вес») заменяется; enable - Jinja2 самого KlipperScreen."""
         conf = os.path.join(self.o.printer_data, "config", "KlipperScreen.conf")
-        text = _read_file(conf)
-        if text is None:
+        raw = _read_file(conf)
+        if raw is None:
             ui.info("KlipperScreen.conf нет (%s): пункт меню «ALPS» не добавляю -"
-                    " макросы ALPS_* доступны и без него" % conf)
+                    " макрос ALPS_TARE доступен и без него" % conf)
             return
-        if KS_MENU_START in text:
-            ui.info("пункт «ALPS» в меню KlipperScreen уже есть")
+        base = raw
+        if KS_MENU_START in raw:
+            stripped = strip_marker_block(raw, KS_MENU_START, KS_MENU_END)
+            if stripped is None:
+                ui.warn("в %s есть начало блока alps-menu, но нет конца: правьте файл вручную" % conf)
+                return
+            base = re.sub(r"\n{3,}", "\n\n", stripped)
+        block = "\n" + KS_MENU_BLOCK + "\n"
+        new = base.replace(KS_SAVED_MARK, block + "\n" + KS_SAVED_MARK, 1) \
+            if KS_SAVED_MARK in base else base.rstrip("\n") + "\n" + block + "\n"
+        if new == raw:
+            ui.info("пункт «ALPS» в меню KlipperScreen уже актуален")
             return
         if self.o.dry_run:
             ui.info("[dry-run] добавить пункт «ALPS» в меню KlipperScreen (%s)" % conf)
             return
-        block = "\n" + KS_MENU_BLOCK + "\n"
-        new = text.replace(KS_SAVED_MARK, block + "\n" + KS_SAVED_MARK, 1) \
-            if KS_SAVED_MARK in text else text.rstrip("\n") + "\n" + block + "\n"
         cfgfile.atomic_write(conf, new, backup=True)
         ui.ok("пункт «ALPS» добавлен в меню KlipperScreen (%s)" % conf)
         self._restart_ks()
@@ -809,34 +1039,31 @@ class AlpsDisplay:
         if self.o.dry_run:
             return
         moon = Moonraker(self.o.moonraker_url)
-        query = "&".join(urllib.parse.quote("load_cell " + c) for c in self.cells)
+        query = "&".join(urllib.parse.quote("temperature_sensor " + c) for c in self.cells) + "&heaters"
         st = moon.status("/printer/objects/query?%s" % query)
         if st is None:
             ui.warn("Moonraker не ответил: показания проверить нечем")
             return
         for cell in self.cells:
-            obj = st.get("load_cell %s" % cell)
+            obj = st.get("temperature_sensor %s" % cell)
             if obj is None:
-                ui.warn("Klipper не видит [load_cell %s]: смотрите klippy.log" % cell)
-            elif obj.get("force_g") is not None:
-                ui.ok("ALPS %s: %s g" % (side_of(cell), obj["force_g"]))
-            elif obj.get("is_calibrated") is False:
-                ui.warn("показания пусты, пока нет reference_tare_counts: ALPS_TARE обнуляет до перезапуска"
-                        " (число из ответа LOAD_CELL_TARE впишите в reference_tare_counts в %s) или"
-                        " LOAD_CELL_CALIBRATE LOAD_CELL=%s — сохранит сам" % (ALPS_DISPLAY_FILE, cell))
+                ui.warn("Klipper не видит [temperature_sensor %s]: смотрите klippy.log"
+                        " (загрузился ли модуль load_cell_sensor?)" % cell)
+            elif obj.get("temperature") is None or obj.get("temperature", 0.0) <= -273:
+                ui.warn("ALPS %s: нет данных (во фронтах -273.2) — датчик не откалиброван/не тарирован:"
+                        " ALPS_TARE (число из ответа — в printer.cfg) или LOAD_CELL_CALIBRATE LOAD_CELL=%s"
+                        % (side_of(cell), cell))
             else:
-                ui.warn("показаний пока нет ([load_cell %s] откалиброван, но не тарирован):"
-                        " выполните ALPS_TARE" % cell)
+                t = obj["temperature"]
+                ui.ok("ALPS %s: %s g (во фронтах «Alps %s %s°C»)" % (side_of(cell), t, side_of(cell), t))
+        avail = (st.get("heaters") or {}).get("available_sensors") or []
+        missing = [c for c in self.cells if ("temperature_sensor " + c) not in avail]
+        if missing:
+            ui.warn("нет в heaters.available_sensors: %s — истории/графика во фронтах не будет;"
+                    " проверьте, что Klipper загрузился без ошибок" % ", ".join(missing))
 
     def install(self) -> int:
         self.checks()
-        manual = self._manual()
-        if manual is not None:
-            ui.info("Показания ALPS уже настроены вручную ([%s] в %s): ничего не меняю"
-                    % (manual[1], manual[0]))
-            ui.info("Перенести их в alps_display.cfg: уберите блок из printer.cfg и запустите %s ещё раз"
-                    % self.prog)
-            return 0
         self.rendered = self.render()
         conflicts = cfgfile.module_conflicts(self.cfg, ALPS_DISPLAY_FILE, self.rendered)
         if conflicts:
@@ -847,6 +1074,9 @@ class AlpsDisplay:
                              "n"):
                 ui.warn("%s не подключён" % ALPS_DISPLAY_FILE)
                 return 1
+        rc = self.step_module()
+        if rc:
+            return rc
         rc = self.step_file()
         if rc:
             return rc
@@ -859,9 +1089,13 @@ class AlpsDisplay:
             return rc
         self.step_check()
         ui.step("Готово")
-        ui.info("Включите вывод: ALPS_WATCH_START (стоп: ALPS_WATCH_STOP), разовое чтение: ALPS_READ,"
-                " обнуление: ALPS_TARE")
-        ui.info("Удалить: %s --uninstall" % self.prog)
+        ui.info("Показания - в секции датчиков фронтов: карточка датчиков Fluidd и панель температуры"
+                " KlipperScreen («Alps T0 25.3°C» = 25.3 г: подпись «°C» зашита во фронтах)")
+        ui.info("Пока нет калибровки/тары, во фронтах -273.2: ALPS_TARE обнуляет до перезапуска"
+                " (число из ответа - в printer.cfg), LOAD_CELL_CALIBRATE LOAD_CELL=%s сохранит сам"
+                % self.cells[0])
+        ui.info("min_temp/max_temp этим сенсорам не задавайте (игнорируются). Удалить: %s --uninstall"
+                % self.prog)
         return 0
 
     # -- удаление
@@ -885,6 +1119,68 @@ class AlpsDisplay:
         ui.ok("пункт «ALPS» убран из меню KlipperScreen (%s)" % conf)
         return True
 
+    def _our_autosave_names(self) -> List[str]:
+        """Секции нашего файла (пока он существует), которые SAVE_CONFIG мог сохранить в
+        printer.cfg: [load_cell …] и [temperature_sensor …]. Файл чужой или его нет - пусто
+        (чужие записи SAVE_CONFIG не трогаем)."""
+        if not os.path.isfile(self.path) or not _first_line_is_ours(self.path):
+            return []
+        text = _read_file(self.path) or ""
+        return [s.name for s in cfgfile.sections(text)
+                if s.name.split(" ", 1)[0] in ("load_cell", "temperature_sensor")]
+
+    def _strip_autosave(self, names: List[str]) -> None:
+        """Убрать из SAVE_CONFIG printer.cfg записи секций нашего файла: LOAD_CELL_CALIBRATE
+        сохраняет в printer.cfg (не в наш файл), а запись без секции в конфиге («Option
+        'sensor_type' must be specified») не даст Klipper стартовать после удаления."""
+        if not names:
+            return
+        if self.o.dry_run:
+            pend = autosave_headers(self.cfg, names)
+            if pend:
+                ui.info("[dry-run] убрать из SAVE_CONFIG %s: %s"
+                        % (self.cfg, ", ".join("[%s]" % n for n in pend)))
+            return
+        removed = cfgfile.remove_autosave_sections(self.cfg, names)
+        if removed:
+            ui.ok("из SAVE_CONFIG printer.cfg убраны: %s" % ", ".join("[%s]" % n for n in removed))
+
+    def _warn_orphan_autosave(self) -> None:
+        """Наш файл не читается (удалён/чужой): записи [load_cell …] в SAVE_CONFIG без секции в
+        конфиге не дадут Klipper стартовать - предупреждение с ручным рецептом."""
+        if not self.cells:
+            self.mcus = self._sensors()
+            self.cells = [cell_of(m) for m in self.mcus]
+        live = set(load_cell_sections(self.cfg))
+        orphan = [c for c in self.cells
+                  if ("load_cell %s" % c) not in live
+                  and autosave_headers(self.cfg, ["load_cell %s" % c])]
+        if orphan:
+            ui.warn("в SAVE_CONFIG %s остались записи без секций в конфиге: %s - Klipper может не"
+                    " стартовать («Option 'sensor_type' must be specified»): уберите эти строки из"
+                    " блока SAVE_CONFIG или верните секции [load_cell …]" % (self.cfg, orphan))
+
+    def _strip_module(self) -> None:
+        """Убрать симлинк модуля (только наш - ведущий в файл установщика)."""
+        p = Path(self.extras_path)
+        if not p.is_symlink():
+            if p.exists():
+                ui.warn("%s — не симлинк, не удаляю (удалите сами)" % p)
+            else:
+                ui.info("симлинк %s отсутствует" % p)
+            return
+        target = os.path.realpath(str(p))
+        want = os.path.realpath(str(self.module_file))
+        if target != want:
+            ui.warn("симлинк %s ведёт в %s, а не в %s: не трогаю (удалите сами, если это чужая копия)"
+                    % (p, target, want))
+            return
+        if self.o.dry_run:
+            ui.info("[dry-run] rm %s" % p)
+            return
+        os.unlink(str(p))
+        ui.ok("удалён %s" % p)
+
     def uninstall(self) -> int:
         o = self.o
         ui.step("Удаление показаний ALPS")
@@ -899,6 +1195,11 @@ class AlpsDisplay:
             ui.info("[include %s] уже закомментирован" % ALPS_DISPLAY_FILE)
         else:
             ui.info("[include %s] не подключён" % ALPS_DISPLAY_FILE)
+        names = self._our_autosave_names()      # до удаления файла
+        if names:
+            self._strip_autosave(names)
+        elif state != "active":
+            self._warn_orphan_autosave()
         p = Path(self.path)
         if p.is_file():
             if _first_line_is_ours(str(p)):
@@ -912,6 +1213,7 @@ class AlpsDisplay:
         ks_touched = self._strip_ks_menu()
         if ks_touched and not o.dry_run:
             self._restart_ks()
+        self._strip_module()
         if state == "active" and not o.dry_run:
             ui.step("Перезапуск Klipper")
             rc = _restart_klipper(self.runner, o.moonraker_url)
@@ -935,7 +1237,8 @@ def _first_line_is_ours(path: str) -> bool:
 
 def main_alps_display(argv: List[str]) -> int:
     """Точка входа install_alps_display.sh."""
-    res, rc = _parse(argv, {"--printer-data": "printer_data", "--moonraker-url": "moonraker_url"},
+    res, rc = _parse(argv, {"--printer-data": "printer_data", "--moonraker-url": "moonraker_url",
+                            "--klipper-dir": "klipper_dir"},
                      {"--force": "force", "--uninstall": "uninstall", "--dry-run": "dry_run"},
                      USAGE_ALPS_DISPLAY, INSTALL_DIR)
     if rc is not None:
@@ -943,6 +1246,8 @@ def main_alps_display(argv: List[str]) -> int:
     o = AlpsDisplayOptions(
         printer_data=str(res["printer_data"]) if "printer_data" in res
         else _env("PRINTER_DATA", _home() + "/printer_data"),
+        klipper_dir=str(res["klipper_dir"]) if "klipper_dir" in res
+        else _env("KLIPPER_DIR", _home() + "/klipper"),
         moonraker_url=str(res["moonraker_url"]) if "moonraker_url" in res
         else _env("MOONRAKER_URL", "http://localhost:7125"),
         force=bool(res.get("force")), uninstall=bool(res.get("uninstall")),

@@ -55,8 +55,8 @@ USAGE = """\
   --autopa              установить AutoPA - автоматическую калибровку Pressure Advance по тензодатчику ALPS
                         (сторонний компонент, статус experimental; только при датчиках ALPS, иначе отказ)
   --no-autopa           не устанавливать AutoPA и не спрашивать про него
-  --alps-display        показывать вес с датчиков ALPS в строке статуса Fluidd и KlipperScreen
-                        (только при датчиках ALPS, иначе отказ)
+  --alps-display        показывать вес с датчиков ALPS в секции датчиков Fluidd и KlipperScreen
+                        (подпись «°C» зашита во фронтах; только при датчиках ALPS, иначе отказ)
   --no-alps-display     не включать показания ALPS и не спрашивать про них
   --skip-flash          не прошивать MCU
   --skip-config         не трогать конфиг принтера
@@ -279,7 +279,8 @@ def choose_alps_flash(ctx: InstallContext) -> None:
 
 AUTOPA_QUESTION = ("Установить AutoPA — автоматическую калибровку Pressure Advance по тензодатчику ALPS "
                    "(сторонний компонент, статус experimental)?")
-ALPS_DISPLAY_QUESTION = "Показывать вес на датчиках ALPS в строке статуса Fluidd и KlipperScreen?"
+ALPS_DISPLAY_QUESTION = ("Показывать вес с датчиков ALPS в секции датчиков Fluidd и KlipperScreen "
+                         "(подпись «°C» зашита во фронтах)?")
 
 
 def alps_present(ctx: InstallContext) -> bool:
@@ -846,7 +847,7 @@ def stage_autopa(ctx: InstallContext) -> None:
 
 
 def stage_alps_display(ctx: InstallContext) -> None:
-    """Показания ALPS (вес в строке статуса Fluidd и KlipperScreen): alps_display.cfg - обёртка install_alps_display.sh."""
+    """Показания ALPS (вес в секции датчиков Fluidd и KlipperScreen): alps_display.cfg - обёртка install_alps_display.sh."""
     _stage_alps_extra(ctx, ctx.opts.alps_display, "Показания ALPS в Fluidd и KlipperScreen", "install_alps_display.sh",
                       "показания ALPS включить не удалось; позже: %s/install_alps_display.sh или меню -> Показания ALPS",
                       "alps_display")
@@ -860,7 +861,7 @@ def _alps_summary(ctx: InstallContext) -> str:
         return ("  3. ALPS: добавьте [static_pwm_clock]/[load_cell_probe] (см. документацию ALPS) и выполните "
                 "LOAD_CELL_CALIBRATE.")
     if ctx.opts.alps_display:
-        disp = "включены - ALPS_WATCH_START / ALPS_WATCH_STOP"
+        disp = "включены - обнуление ALPS_TARE (KlipperScreen: пункт меню «ALPS»)"
     else:
         disp = "по желанию - %s/install_alps_display.sh или меню -> Показания ALPS" % d
     if ctx.opts.autopa:
@@ -869,11 +870,10 @@ def _alps_summary(ctx: InstallContext) -> str:
         autopa = "по желанию - %s/install_autopa.sh или меню -> AutoPA" % d
     return ("  3. ALPS:\n"
             "     - зонд: раскомментируйте блок [static_pwm_clock alps_clk]/[load_cell_probe] в electronics_*.cfg и "
-            "выполните LOAD_CELL_CALIBRATE (зонд и показания на одном датчике вместе не работают);\n"
-            "     - показания в строке статуса Fluidd/KlipperScreen: %s;\n"
-            "       пока у [load_cell ...] нет reference_tare_counts, показаний не будет: ALPS_TARE обнуляет до "
-            "перезапуска (число из ответа впишите в reference_tare_counts) или LOAD_CELL_CALIBRATE LOAD_CELL=alps_t0 "
-            "(сохранит сам);\n"
+            "выполните LOAD_CELL_CALIBRATE (при включённом зонде показания берутся из него - install_alps_display.sh);\n"
+            "     - показания (вес, г) в секции датчиков Fluidd/KlipperScreen: %s;\n"
+            "       пока нет counts_per_gram/reference_tare_counts, во фронтах -273.2: ALPS_TARE обнуляет до "
+            "перезапуска (число из ответа - в printer.cfg) или LOAD_CELL_CALIBRATE LOAD_CELL=alps_t0 (сохранит сам);\n"
             "     - AutoPA: %s." % (disp, autopa))
 
 

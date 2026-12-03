@@ -5,6 +5,7 @@
 """
 import contextlib
 import os
+import re
 import sys
 import unittest
 from unittest import mock
@@ -27,6 +28,8 @@ PROBE = ("[static_pwm_clock alps_clk]\npin: alps:PA3\nfrequency: 8000000\n\n"
          "[load_cell_probe]\nsensor_type: ads131m02\ncs_pin: alps:PA15\nspi_bus: spi1_PB4_PB5_PB3\n"
          "data_ready_pin: alps:PB6\ngain: 128\nadc_channel: 0\npwm_clock: static_pwm_clock alps_clk\n"
          "counts_per_gram: 138\n")
+# зонд на чужой (не ALPS) плате: пины не пересекаются с датчиками ALPS
+PROBE_OTHER = "[load_cell_probe]\nsensor_type: ads131m02\ncs_pin: other:PA15\ndata_ready_pin: other:PB6\n"
 
 
 class FakeMoon:
@@ -90,11 +93,22 @@ class Base(Sandbox):
 class DisplayTest(Base):
     def setUp(self):
         super().setUp()
+        self.kl = self.home / "klipper"
+        (self.kl / "klippy" / "extras").mkdir(parents=True)
+        (self.kl / "klippy" / "extras" / "load_cell.py").write_text("# форк с load_cell\n", encoding="utf-8")
         self.write_printer(MCU2)
 
     def disp(self, **kw):
-        o = ax.AlpsDisplayOptions(printer_data=str(self.pd), moonraker_url="http://m", yes=True, **kw)
+        o = ax.AlpsDisplayOptions(printer_data=str(self.pd), klipper_dir=str(self.kl),
+                                  moonraker_url="http://m", yes=True, **kw)
         return ax.AlpsDisplay(o, runner=self.runner, prog="./install_alps_display.sh")
+
+    def module_link(self):
+        return self.kl / "klippy" / "extras" / "load_cell_sensor.py"
+
+    def sections_of(self, path):
+        return [ln.strip() for ln in path.read_text(encoding="utf-8").split("\n")
+                if ln.startswith("[") and not ln.startswith("[include")]
 
     def test_render_one_and_two(self):
         d = self.disp()
@@ -102,20 +116,21 @@ class DisplayTest(Base):
             d.checks()
         self.assertEqual(d.cells, ["alps_t0", "alps_t1"])
         two = d.render()
-        self.assertNotIn("{{", two)
-        self.assertIn("{ printer['load_cell alps_t0'].force_g |default('—') }", two)
+        self.assertEqual(re.search(r"^\[(.+)\]$", two, re.M).group(1), "load_cell_sensor")  # включающая первая
+        self.assertIn("[temperature_sensor alps_t0]\nsensor_type: load_cell_sensor\nload_cell: alps_t0\n", two)
         self.assertIn("[static_pwm_clock alps_t1_clk]", two)
+        self.assertIn("[temperature_sensor alps_t1]\nsensor_type: load_cell_sensor\nload_cell: alps_t1\n", two)
         self.assertIn("LOAD_CELL_TARE LOAD_CELL=alps_t1", two)
-        self.assertIn("T1: { printer['load_cell alps_t1'].force_g |default('—') } g", two)
-        self.assertNotIn("@T1_", two)
+        for bad in ("ALPS_WATCH", "ALPS_READ", "M117", "delayed_gcode", "@T1_", "@"):
+            self.assertNotIn(bad, two)
         self.write_printer("[mcu alps]\nserial: /dev/serial/by-id/usb-Klipper_stm32f072xb_AAAA00000001-if00\n")
         d = self.disp()
         with quiet()[0]:
             d.checks()
         one = d.render()
-        self.assertNotIn("{{", one)
-        self.assertIn("{ printer['load_cell alps_t0'].force_g |default('—') }", one)
+        self.assertIn("[load_cell_sensor]", one)
         self.assertNotIn("T1", one)                     # один датчик - ни одного упоминания T1
+        self.assertNotIn("alps_t1", one)
         self.assertNotIn("@", one)
 
     def test_checks_no_alps_mcu(self):
@@ -124,21 +139,72 @@ class DisplayTest(Base):
             self.call(self.disp().run)
         self.assertIn("в printer.cfg нет [mcu alps]: датчики ALPS не подключены", str(e.exception))
 
-    def test_checks_probe_conflict(self):
-        self.write_printer(MCU2 + PROBE)
+    def test_checks_no_load_cell_py(self):
+        (self.kl / "klippy" / "extras" / "load_cell.py").unlink()
         with self.assertRaises(VostokError) as e:
             self.call(self.disp().run)
-        self.assertIn("зонд ALPS уже включён ([load_cell_probe] в printer.cfg)", str(e.exception))
-        self.assertFalse(self.display_path().exists())
+        self.assertIn("нет load_cell.py", str(e.exception))
 
-    def test_already_manual(self):
+    def test_probe_is_a_source(self):
+        # зонд на ALPS T0: [load_cell] на T0 не пишется, вес из зонда; T1 - свой блок
+        self.write_printer(MCU2 + PROBE)
+        rc, out, err = self.call(self.disp().run)
+        self.assertEqual(rc, 0)
+        text = self.display_path().read_text(encoding="utf-8")
+        self.assertIn("[temperature_sensor alps_t0]\nsensor_type: load_cell_sensor\nload_cell_probe: True\n", text)
+        secs = self.sections_of(self.display_path())
+        self.assertNotIn("[load_cell alps_t0]", secs)
+        self.assertNotIn("[static_pwm_clock alps_clk]", secs)
+        self.assertIn("[static_pwm_clock alps_t1_clk]", secs)
+        self.assertIn("LOAD_CELL_TARE LOAD_CELL=alps_t1", text)
+        self.assertNotIn("LOAD_CELL_TARE LOAD_CELL=alps_t0", text)
+        self.assertIn("[include alps_display.cfg]", self.printer_text())
+
+    def test_probe_on_unknown_mcu_ignored(self):
+        self.write_printer(MCU2 + PROBE_OTHER)
+        rc, out, err = self.call(self.disp().run)
+        self.assertEqual(rc, 0)
+        self.assertIn("это не ALPS", err)
+        text = self.display_path().read_text(encoding="utf-8")
+        self.assertIn("[static_pwm_clock alps_clk]", text)
+        self.assertIn("[temperature_sensor alps_t0]\nsensor_type: load_cell_sensor\nload_cell: alps_t0\n", text)
+
+    def test_manual_cells_get_wrappers_only(self):
+        # [load_cell] настроены вручную: блоки датчиков не дублируются, пишутся только обёртки
         self.write_printer(MCU2 + CELL)
         rc, out, err = self.call(self.disp().run)
         self.assertEqual(rc, 0)
-        self.assertIn("уже настроены вручную ([load_cell alps_t0] в printer.cfg)", out)
-        self.assertFalse(self.display_path().exists())
-        self.assertEqual(self.printer_text(), MCU2 + CELL)      # ничего не меняли
-        self.assertEqual(self.runner.calls, [])
+        self.assertIn("уже в конфиге", out)
+        text = self.display_path().read_text(encoding="utf-8")
+        self.assertIn("[temperature_sensor alps_t0]\nsensor_type: load_cell_sensor\nload_cell: alps_t0\n", text)
+        secs = self.sections_of(self.display_path())
+        self.assertNotIn("[static_pwm_clock alps_clk]", secs)
+        self.assertNotIn("[load_cell alps_t0]", secs)
+        self.assertIn("[static_pwm_clock alps_t1_clk]", secs)
+        self.assertIn("[load_cell alps_t1]", secs)
+        self.assertIn("LOAD_CELL_TARE LOAD_CELL=alps_t1", text)
+        self.assertIn("[include alps_display.cfg]", self.printer_text())
+
+    def test_wrappers_elsewhere_not_duplicated(self):
+        extra = ("[load_cell_sensor]\n\n"
+                 "[temperature_sensor alps_t1]\nsensor_type: load_cell_sensor\nload_cell: alps_t1\n\n"
+                 "[gcode_macro ALPS_TARE]\ndescription: x\ngcode:\n    LOAD_CELL_TARE LOAD_CELL=alps_t1\n")
+        self.write_printer(MCU2 + extra)
+        rc, out, err = self.call(self.disp().run)
+        self.assertEqual(rc, 0)
+        secs = self.sections_of(self.display_path())
+        self.assertNotIn("[load_cell_sensor]", secs)
+        self.assertNotIn("[temperature_sensor alps_t1]", secs)
+        self.assertNotIn("[gcode_macro ALPS_TARE]", secs)
+        self.assertIn("[temperature_sensor alps_t0]", secs)
+        self.assertIn("[load_cell alps_t0]", secs)
+
+    def test_enabler_order_warned(self):
+        # обёртка в printer.cfg раньше подключаемого include (и секции [load_cell_sensor])
+        self.write_printer(MCU2 + "[temperature_sensor alps_t0]\nsensor_type: load_cell_sensor\n"
+                                 "load_cell: alps_t0\n")
+        rc, out, err = self.call(self.disp().run)
+        self.assertIn("раньше [load_cell_sensor]", err)
 
     def test_ks_menu_added_repeat_and_removed(self):
         ksconf = self.pd / "config" / "KlipperScreen.conf"
@@ -150,14 +216,15 @@ class DisplayTest(Base):
             rc, out, err = self.call(self.disp().run)
             self.assertEqual(rc, 0)
             self.assertIn(("restart", "KlipperScreen"), self.runner.systemctl_calls)
-            # повтор: пункт уже есть - KlipperScreen не перезапускается снова (klipper - да, по замыслу)
+            # повтор: пункт уже актуален - KlipperScreen не перезапускается снова
             rc, out, err = self.call(self.disp().run)
-            self.assertIn("пункт «ALPS» в меню KlipperScreen уже есть", out)
+            self.assertIn("пункт «ALPS» в меню KlipperScreen уже актуален", out)
             self.assertEqual([c for c in self.runner.systemctl_calls if c[1] == "KlipperScreen"],
                              [("restart", "KlipperScreen")])
         text = ksconf.read_text(encoding="utf-8")
-        self.assertIn("[menu __main alps show]", text)
+        self.assertIn("name: ALPS — обнулить датчики", text)
         self.assertIn("params: {\"script\":\"ALPS_TARE\"}", text)
+        self.assertNotIn("Показывать вес", text)
         self.assertLess(text.index("# >>> alps-menu >>>"), text.index(ax.KS_SAVED_MARK))  # до машинного блока
         self.assertIn("theme: material-dark", text)                     # чужое не тронуто
         # удаление: блок убран, [main] и машинный блок целы
@@ -169,49 +236,118 @@ class DisplayTest(Base):
         self.assertIn(ax.KS_SAVED_MARK, text)
         self.assertIn("theme: material-dark", text)
 
+    def test_ks_old_block_replaced(self):
+        # блок старого вида (подменю «Показывать вес») заменяется новым при установке
+        ksconf = self.pd / "config" / "KlipperScreen.conf"
+        unit = self.tmp / "KlipperScreen.service"
+        unit.write_text("unit\n", encoding="utf-8")
+        old = (ax.KS_MENU_START + "\n[menu __main alps]\nname: ALPS\n\n[menu __main alps show]\n"
+               "name: Показывать вес\n\n[menu __main alps tare]\nname: Обнулить датчики\n"
+               + ax.KS_MENU_END + "\n")
+        ksconf.write_text("[main]\n\n" + old + "\n" + ax.KS_SAVED_MARK + "\n", encoding="utf-8")
+        with mock.patch.object(ax, "KS_SERVICE_FILE", str(unit)):
+            rc, out, err = self.call(self.disp().run)
+            self.assertEqual(rc, 0)
+            self.assertIn(("restart", "KlipperScreen"), self.runner.systemctl_calls)
+        text = ksconf.read_text(encoding="utf-8")
+        self.assertNotIn("[menu __main alps show]", text)
+        self.assertNotIn("Показывать вес", text)
+        self.assertIn("name: ALPS — обнулить датчики", text)
+        self.assertEqual(text.count("# >>> alps-menu >>>"), 1)
+
     def test_ks_menu_skipped_without_ks_conf(self):
         rc, out, err = self.call(self.disp().run)
         self.assertIn("KlipperScreen.conf нет", out)
         self.assertNotIn(("restart", "KlipperScreen"), self.runner.systemctl_calls)
 
     def test_install_and_repeat_and_uninstall(self):
+        link = self.module_link()
         with self.moon():
             rc, out, err = self.call(self.disp().run)
         self.assertEqual(rc, 0)
         text = self.display_path().read_text(encoding="utf-8")
         self.assertTrue(text.startswith("# VOSTOK-ALPS-DISPLAY"))
-        self.assertNotIn("@T1_", text)
         self.assertIn("[include alps_display.cfg]", self.printer_text())
+        self.assertTrue(link.is_symlink())
+        want = os.path.realpath(str(ax.INSTALL_DIR / "extras" / "load_cell_sensor.py"))
+        self.assertEqual(os.path.realpath(str(link)), want)
         self.assertEqual(len(list((self.pd / "config").glob("printer.cfg.bak-*"))), 1)
         self.assertEqual(self.runner.systemctl_calls, [("restart", "klipper")])
-        self.assertIn("ALPS_WATCH_START", out)
-        # объектов load_cell в Moonraker нет (пустой status) - тексты допускают это
-        self.assertIn("Klipper не видит [load_cell alps_t0]", err)
-        # повтор: include закомментировали - раскомментируется; показания пришли
+        # объектов в Moonraker нет (пустой status) - тексты допускают это
+        self.assertIn("Klipper не видит [temperature_sensor alps_t0]", err)
+        # повтор: include закомментировали - раскомментируется; показания пришли; файл не переписан
         self.write_printer(self.printer_text().replace("[include alps_display.cfg]",
                                                        "#[include alps_display.cfg]"))
-        statuses = {"/printer/objects/query?load_cell%20alps_t0&load_cell%20alps_t1":
-                    {"load_cell alps_t0": {"force_g": -79.4, "is_calibrated": True},
-                     "load_cell alps_t1": {"is_calibrated": False}}}
+        statuses = {"/printer/objects/query?temperature_sensor%20alps_t0&temperature_sensor%20alps_t1&heaters":
+                    {"temperature_sensor alps_t0": {"temperature": -79.4},
+                     "temperature_sensor alps_t1": {"temperature": -273.15},
+                     "heaters": {"available_sensors": ["temperature_sensor alps_t0"]}}}
         with self.moon(statuses=statuses):
             rc, out, err = self.call(self.disp().run)
         self.assertEqual(rc, 0)
         self.assertIn("ALPS T0: -79.4 g", out)
-        self.assertIn("пока нет reference_tare_counts", err)
+        self.assertIn("нет данных (во фронтах -273.2)", err)
+        self.assertIn("истории/графика во фронтах не будет", err)
         self.assertIn("[include alps_display.cfg]", self.printer_text())
-        # удаление: include закомментирован, файл удалён
+        self.assertEqual(list((self.pd / "config").glob("alps_display.cfg.bak-*")), [])
+        # удаление: include закомментирован, файл и симлинк удалены
         with self.moon():
             rc, out, err = self.call(self.disp(uninstall=True).run)
         self.assertEqual(rc, 0)
         self.assertEqual(cfgfile.module_state(self.pd / "config" / "printer.cfg", "alps_display.cfg"),
                          "commented")
         self.assertFalse(self.display_path().exists())
+        self.assertFalse(link.exists() or link.is_symlink())
+
+    def test_save_config_block_carried_over(self):
+        # блок SAVE_CONFIG нашего файла (перенесён вручную) переживает переписывание по шаблону
+        with self.moon():
+            rc, out, err = self.call(self.disp().run)
+        self.assertEqual(rc, 0)
+        block = ("#*# <---------------------- SAVE_CONFIG ---------------------->\n"
+                 "#*# DO NOT EDIT THIS BLOCK OR BELOW. The contents are auto-generated.\n#*#\n"
+                 "#*# [load_cell alps_t0]\n#*# counts_per_gram: 138.0\n#*# reference_tare_counts: -311087\n")
+        p = self.display_path()
+        p.write_text(p.read_text(encoding="utf-8") + block, encoding="utf-8")
+        with self.moon():
+            rc, out, err = self.call(self.disp().run)
+        self.assertEqual(rc, 0)
+        self.assertIn("файл уже актуален", out)          # рендер с переносом совпал - без записи
+        text = p.read_text(encoding="utf-8")
+        self.assertIn("#*# [load_cell alps_t0]", text)
+        self.assertIn("#*# counts_per_gram: 138.0", text)
+        self.assertLess(text.index("[load_cell_sensor]"), text.index("#*# [load_cell alps_t0]"))
+        self.assertEqual(list((self.pd / "config").glob("alps_display.cfg.bak-*")), [])
+
+    def test_uninstall_removes_autosave_sections(self):
+        # записи SAVE_CONFIG секций нашего файла убираются из printer.cfg, чужие не трогаются
+        with self.moon():
+            rc, out, err = self.call(self.disp().run)
+        self.assertEqual(rc, 0)
+        self.write_printer(self.printer_text().replace(
+            "[include alps_display.cfg]",
+            "[include alps_display.cfg]\n\n"
+            "#*# <---------------------- SAVE_CONFIG ---------------------->\n"
+            "#*# DO NOT EDIT THIS BLOCK OR BELOW. The contents are auto-generated.\n#*#\n"
+            "#*# [bed_mesh]\n#*# min_x: 1.0\n\n"
+            "#*# [load_cell alps_t0]\n#*# counts_per_gram: 138.0\n#*# reference_tare_counts: -311087\n\n"
+            "#*# [load_cell alps_t1]\n#*# counts_per_gram: 137.0\n#*# reference_tare_counts: -411531\n"))
+        with self.moon():
+            rc, out, err = self.call(self.disp(uninstall=True).run)
+        self.assertEqual(rc, 0)
+        self.assertIn("из SAVE_CONFIG printer.cfg убраны", out)
+        pt = self.printer_text()
+        self.assertNotIn("#*# [load_cell", pt)
+        self.assertIn("#*# [bed_mesh]", pt)
+        self.assertIn("min_x: 1.0", pt)
+        self.assertIn("SAVE_CONFIG", pt)                 # сам блок остался
 
     def test_uninstall_without_install(self):
         with self.moon():
             rc, out, err = self.call(self.disp(uninstall=True).run)
         self.assertEqual(rc, 0)
         self.assertIn("не подключён", out)
+        self.assertIn("симлинк", out)
 
     def test_foreign_file_needs_force(self):
         self.display_path().write_text("# мой файл\n[load_cell alps_t0]\n", encoding="utf-8")
@@ -226,13 +362,39 @@ class DisplayTest(Base):
         baks = list((self.pd / "config").glob("alps_display.cfg.bak-*"))
         self.assertEqual([b.read_text(encoding="utf-8") for b in baks], ["# мой файл\n[load_cell alps_t0]\n"])
 
+    def test_foreign_symlink_needs_force(self):
+        link = self.module_link()
+        link.write_text("# чужой модуль\n", encoding="utf-8")       # обычный файл
+        rc, out, err = self.call(self.disp().run)
+        self.assertEqual(rc, 1)
+        self.assertIn("занят не нами", err)
+        self.assertFalse(self.display_path().exists())
+        self.assertNotIn("[include alps_display.cfg]", self.printer_text())
+        link.unlink()
+        os.symlink(str(self.home / "чужое.py"), str(link))          # симлинк на чужое место
+        rc, out, err = self.call(self.disp().run)
+        self.assertEqual(rc, 1)
+        self.assertIn("ведёт не в установщик", err)
+        self.assertTrue(link.is_symlink())
+        rc, out, err = self.call(self.disp(force=True).run)         # force: заменяется нашим
+        self.assertEqual(rc, 0)
+        self.assertEqual(os.path.realpath(str(link)),
+                         os.path.realpath(str(ax.INSTALL_DIR / "extras" / "load_cell_sensor.py")))
+        self.assertTrue(self.display_path().exists())
+        with self.moon():                                           # наш симлинк удаляется
+            rc, out, err = self.call(self.disp(uninstall=True).run)
+        self.assertEqual(rc, 0)
+        self.assertFalse(link.exists() or link.is_symlink())
+
     def test_dry_run_writes_nothing(self):
         rc, out, err = self.call(self.disp(dry_run=True).run)
         self.assertEqual(rc, 0)
         self.assertFalse(self.display_path().exists())
         self.assertNotIn("[include alps_display.cfg]", self.printer_text())
+        self.assertFalse(self.module_link().exists() or self.module_link().is_symlink())
         self.assertEqual(self.runner.calls, [])
         self.assertEqual(self.runner.systemctl_calls, [])
+        self.assertIn("[dry-run] ln -s", out)
         self.assertIn("[dry-run] записать", out)
         self.assertIn("[dry-run] [include alps_display.cfg]", out)
         self.assertIn("[dry-run] systemctl restart klipper", out)
@@ -547,6 +709,44 @@ class HelpersTest(unittest.TestCase):
                 f.write("#[load_cell alps_t1]\n[load_cell_probe]\ncs_pin: alps:PA15\n")
             self.assertEqual(ax.load_cell_sections(p), ["load_cell alps_t0", "load_cell_probe"])
 
+    def test_probe_mcu_split_save_and_sensors(self):
+        S = ax.cfgfile.Section
+        self.assertEqual(ax.probe_mcu(S("load_cell_probe", [], {"cs_pin": " alps:PA15 "})), "alps")
+        self.assertEqual(ax.probe_mcu(S("load_cell_probe", [], {"dout_pin": "^hx:PB1"})), "hx")
+        self.assertEqual(ax.probe_mcu(S("load_cell_probe", [], {"cs_pin": "PA15"})), "")
+        self.assertEqual(ax.probe_mcu(S("load_cell_probe", [], {})), "")
+        self.assertEqual(ax.split_save_block("a\n\n#*# <x>\n#*# [s]\n#*# v: 1\n"),
+                         ("a\n", "#*# <x>\n#*# [s]\n#*# v: 1"))
+        self.assertEqual(ax.split_save_block("a\nb\n"), ("a\nb\n", ""))
+        self.assertEqual(ax.split_save_block(""), ("", ""))
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "printer.cfg")
+            with open(p, "w", encoding="utf-8") as f:
+                f.write("[load_cell_sensor]\n\n[temperature_sensor alps_t0]\nsensor_type: load_cell_sensor\n"
+                        "load_cell: alps_t0\n\n[temperature_sensor chamber]\nsensor_type: temperature_mcu\n")
+            self.assertEqual(ax.sensor_sections(p), ["temperature_sensor alps_t0"])
+            with open(p, "w", encoding="utf-8") as f:
+                f.write("[load_cell alps_t0]\ncounts_per_gram: 138\n\n"
+                        "#*# <---------------------- SAVE_CONFIG ---------------------->\n"
+                        "#*# DO NOT EDIT THIS BLOCK OR BELOW. The contents are auto-generated.\n#*#\n"
+                        "#*# [bed_mesh]\n#*# min_x: 1.0\n\n"
+                        "#*# [load_cell alps_t0]\n#*# counts_per_gram: 138.0\n"
+                        "#*# reference_tare_counts: -311087\n\n"
+                        "#*# [load_cell alps_t1]\n#*# counts_per_gram: 137.0\n\nхвост\n")
+            removed = cfgfile.remove_autosave_sections(p, ["load_cell alps_t0", "load_cell alps_t1"])
+            self.assertEqual(removed, ["load_cell alps_t0", "load_cell alps_t1"])
+            out = open(p, encoding="utf-8").read()
+            self.assertNotIn("#*# [load_cell", out)
+            self.assertIn("#*# [bed_mesh]", out)
+            self.assertIn("min_x: 1.0", out)
+            self.assertIn("хвост", out)
+            self.assertIn("#*# <", out)
+            before = out
+            self.assertEqual(cfgfile.remove_autosave_sections(p, ["load_cell alps_t0"]), [])
+            self.assertEqual(open(p, encoding="utf-8").read(), before)
+            self.assertEqual(ax.autosave_headers(p, ["load_cell alps_t0", "bed_mesh"]), ["bed_mesh"])
+
 
 class ParseTest(Base):
     def test_help_version_errors(self):
@@ -595,10 +795,19 @@ class ParseTest(Base):
         disp = {}
         with mock.patch.dict(os.environ, {"PRINTER_DATA": "/pd3"}), \
                 mock.patch.object(ax.AlpsDisplay, "run", lambda self: disp.update(
-                    pd=self.o.printer_data, force=self.o.force, url=self.o.moonraker_url) or 0):
-            rc = ax.main_alps_display(["--force", "-y", "--moonraker-url", "http://m:2"])
+                    pd=self.o.printer_data, kl=self.o.klipper_dir) or 0):
+            rc = ax.main_alps_display(["-y"])
         self.assertEqual(rc, 0)
-        self.assertEqual(disp, {"pd": "/pd3", "force": True, "url": "http://m:2"})
+        self.assertEqual(disp, {"pd": "/pd3", "kl": ax._home() + "/klipper"})
+        flags = {}
+        with mock.patch.dict(os.environ, {}), \
+                mock.patch.object(ax.AlpsDisplay, "run", lambda self: flags.update(
+                    force=self.o.force, un=self.o.uninstall, dry=self.o.dry_run,
+                    kl=self.o.klipper_dir, url=self.o.moonraker_url) or 0):
+            rc = ax.main_alps_display(["--force", "--uninstall", "--dry-run", "--printer-data", "/pd4",
+                                       "--klipper-dir", "/kl3", "--moonraker-url", "http://m:2"])
+        self.assertEqual(rc, 0)
+        self.assertEqual(flags, {"force": True, "un": True, "dry": True, "kl": "/kl3", "url": "http://m:2"})
 
 
 if __name__ == "__main__":

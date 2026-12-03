@@ -125,7 +125,7 @@ class TestInstallWizard(WizardCase):
         summary = next(c for c in reversed(self.fb.calls)
                        if c[0] == "msgbox" and "Эквивалент в терминале" in c[1][1])
         self.assertIn("AutoPA — калибровка PA по датчику (сторонний)", summary[1][1])
-        self.assertNotIn("Показания ALPS в строке статуса", summary[1][1])
+        self.assertNotIn("Показания ALPS в датчиках", summary[1][1])
 
     def test_alps_stage_alpsdisp_on(self):
         self.fb._answers = ["octopus-pro-h723", "none", "2", "katapult", "standard",

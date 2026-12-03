@@ -40,8 +40,9 @@ EXACT: Dict[str, str] = {
     # --- вопросы выбора компонентов ALPS (install.py) и отката (alps_extras.py)
     "Установить AutoPA — автоматическую калибровку Pressure Advance по тензодатчику ALPS (сторонний компонент, статус experimental)?":
         "Install AutoPA - automatic Pressure Advance calibration via the ALPS load cell (a third-party component, experimental)?",
-    "Показывать вес на датчиках ALPS в строке статуса Fluidd и KlipperScreen?":
-        "Show the weight from the ALPS sensors in the status line of Fluidd and KlipperScreen?",
+    "Показывать вес с датчиков ALPS в секции датчиков Fluidd и KlipperScreen (подпись «°C» зашита во фронтах)?":
+        "Show the weight from the ALPS sensors in the sensors card of Fluidd and KlipperScreen"
+        " (the frontends hard-code the °C label)?",
     "Klipper не запустился с секцией [autopa]. Убрать секцию и перезапустить Klipper?":
         "Klipper did not start with the [autopa] section. Remove the section and restart Klipper?",
     "Klipper не запустился с alps_display.cfg. Отключить показания и перезапустить Klipper?":
