@@ -46,8 +46,9 @@ Keep the installer directory in place: the update button runs the scripts from i
 
    Then it asks about optional modules (for example `chamber_heater.cfg`) and checks for pin conflicts. Details and all rules: [CONFIGURATOR.en.md](../CONFIGURATOR.en.md). Files are copied to `~/printer_data/config`, previous ones are saved as `*.bak-<date>`.
 7. Starts Klipper, checks the firmware versions and installs the update button, the Fluidd theme and — if KlipperScreen is installed or was installed by this run — its theme too (then it restarts KlipperScreen, so the theme is on the screen right away).
+8. With ALPS sensors — two optional components of your choice ([details](autopa.en.md)): **AutoPA** (`--autopa`) — automatic Pressure Advance calibration from the load cell, and **ALPS readings** (`--alps-display`) — the sensor weight in the Fluidd and KlipperScreen sensors card (the frontends hard-code the °C label). Both are off by default: without the flags the installer asks (default «no»), `-y` installs nothing — only the explicit flags do; the stages run after the themes, a failure is a warning and the installation goes on.
 
-Do by hand afterwards: check `electronics_*.cfg` against your wiring (for a generated file: fill in the pins marked `ЗАПОЛНИТЕ` and review the blocks marked `СВЕРЬТЕ`), check the toolhead thermistors (hold a thermistor with your fingers — the temperature should rise on the right head, otherwise swap the `T0…`/`T1…` sections), and for ALPS add `[load_cell_probe]` and run `LOAD_CELL_CALIBRATE`.
+Do by hand afterwards: check `electronics_*.cfg` against your wiring (for a generated file: fill in the pins marked `ЗАПОЛНИТЕ` and review the blocks marked `СВЕРЬТЕ`), check the toolhead thermistors (hold a thermistor with your fingers — the temperature should rise on the right head, otherwise swap the `T0…`/`T1…` sections). For ALPS: uncomment the `[static_pwm_clock alps_clk]`/`[load_cell_probe]` block in `electronics_*.cfg` and run `LOAD_CELL_CALIBRATE` (the probe); the weight readings (`./install_alps_display.sh`) take their data from the probe when it is enabled, and install their own `[load_cell]` on a probe-less sensor — the two sections cannot share one sensor; AutoPA is optional (`./install_autopa.sh`). Until calibration (`counts_per_gram`/`reference_tare_counts`) is done the frontends show -273.2 — see [autopa.en.md](autopa.en.md#calibration).
 
 ## `install_vostok.sh` options
 
@@ -70,10 +71,14 @@ Do by hand afterwards: check `electronics_*.cfg` against your wiring (for a gene
 | `--dry-run` | show steps and commands, change nothing |
 | `--skip-software` / `--skip-flash` / `--skip-config` / `--skip-button` / `--skip-theme` | skip a stage |
 | `--skip-klipperscreen` | do not install KlipperScreen (the touchscreen) — it is a separate stage, `--skip-software` does not skip it; the theme is still installed for an existing KlipperScreen. The KlipperScreen directory is the `KS_DIR` variable (`~/KlipperScreen` by default) |
+| `--autopa` | install AutoPA — automatic Pressure Advance calibration from the ALPS load cell (a third-party component, experimental status; only with ALPS sensors, otherwise refused). The clone directory is the `AUTOPA_DIR` variable (`~/autopa` by default) |
+| `--no-autopa` | do not install AutoPA and do not ask about it |
+| `--alps-display` | show the ALPS sensor weight in the Fluidd and KlipperScreen sensors card, the °C label is hard-coded in the frontends (only with ALPS sensors, otherwise refused) |
+| `--no-alps-display` | do not enable the ALPS readings and do not ask about them |
 | `--skip-board BOARD` | do not flash an already flashed board: `alps`, `alps0`, `alps1`, `main` or `heads` (repeatable) |
 | `--reflash` | do not offer to skip, flash every board again |
 | `--upgrade` | `apt upgrade` before installing |
-| `-V`, `--version` | print the installer version (current: 1.13, file `VERSION`) |
+| `-V`, `--version` | print the installer version (current: 1.15, file `VERSION`) |
 | `-y` | no questions where a default exists (hardware steps still wait for Enter) |
 
 Log: `~/printer_data/logs/vostok_install.log`. The installation is repeatable: finished stages are skipped.

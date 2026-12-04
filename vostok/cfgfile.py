@@ -323,11 +323,13 @@ def _norm_pin(value: str) -> Optional[str]:
     return "%s:%s" % (mcu, pin.upper())
 
 
-def pin_conflicts(cfg_path) -> List[Result]:
-    """Пины, занятые несколькими секциями (printer.cfg с include): Result("CONFLICT", "MCU:ПИН", (описание,)).
-    Не считаются общие линии spi_software_*, повторы одной секции и виртуальные концевики (probe:…)."""
+def pin_conflicts_in(texts: List[str]) -> List[Result]:
+    """Пины, занятые несколькими секциями, по объединённому тексту нескольких файлов (printer.cfg
+    с include и «что-if» для ещё не подключённого модуля): Result("CONFLICT", "MCU:ПИН", (описание,)).
+    Не считаются общие линии spi_software_*, повторы одной секции и виртуальные концевики (probe:…);
+    одинаковая именованная секция в двух текстах сливается, как strict=False у configparser Klipper."""
     uses: Dict[str, List[Tuple[str, str]]] = {}
-    for sec in sections(read_with_includes(cfg_path)):
+    for sec in sections("\n".join(texts)):
         for key, value in sec.items:
             if not key.endswith("pin") or key in SHARED_PINS:
                 continue
@@ -341,6 +343,127 @@ def pin_conflicts(cfg_path) -> List[Result]:
         if len({s for s, _ in uses[pin]}) > 1:
             res.append(Result("CONFLICT", pin, ("; ".join("[%s] %s" % su for su in uses[pin]),)))
     return res
+
+
+def pin_conflicts(cfg_path) -> List[Result]:
+    """Пины, занятые несколькими секциями (printer.cfg с include)."""
+    return pin_conflicts_in([read_with_includes(cfg_path)])
+
+
+def module_conflicts(cfg_path, file: str, text: str) -> List[Result]:
+    """Какие конфликты пинов даст [include file] с текстом text: printer.cfg с include + новый файл,
+    без записи на диск (текст текста ещё нет ни в printer.cfg, ни рядом с ним)."""
+    return pin_conflicts_in([read_with_includes(cfg_path), text])
+
+
+def section_state(cfg_path, name: str) -> str:
+    """Секция [name] (имя целиком, с учётом include): active | commented | none.
+    Активная секция в любом файле цепочки приоритетнее закомментированной."""
+    name = _name(name)
+    state = "none"
+    for ln in read_with_includes(cfg_path).split("\n"):
+        m = re.match(r"^\s*\[([^\]]+)\]", ln)
+        if m:
+            if _name(m.group(1)) == name:
+                return "active"
+            continue
+        m = re.match(r"^\s*#\s*\[([^\]]+)\]", ln)
+        if m and _name(m.group(1)) == name:
+            state = "commented"
+    return state
+
+
+def add_section(cfg_path, name: str, body: str = "", comment: str = "", backup: bool = True) -> None:
+    """Добавить секцию [name] в сам файл (не в include): строки comment над заголовком, заголовок,
+    строки body. Место - перед первой строкой ``#*# <`` (блок SAVE_CONFIG), иначе в конец файла;
+    перед блоком оставляется пустая строка. backup - копия .bak-<дата> перед записью."""
+    block = (comment.split("\n") if comment else []) + ["[%s]" % name]
+    if body:
+        block.extend(body.split("\n"))
+    lines = _read_text(cfg_path).split("\n")
+    pos = next((i for i, ln in enumerate(lines) if ln.startswith("#*# <")), None)
+    if pos is not None:
+        blank = [""] if pos > 0 and lines[pos - 1].strip() else []
+        new = "\n".join(lines[:pos] + blank + block + [""] + lines[pos:])
+    else:
+        end = len(lines)
+        while end > 0 and not lines[end - 1].strip():
+            end -= 1
+        new = "\n".join(lines[:end] + [""] + block) + "\n"
+    atomic_write(cfg_path, new, backup=backup)
+
+
+def remove_section(cfg_path, name: str, comment: str = "", backup: bool = True) -> bool:
+    """Удалить секцию [name] из самого файла: заголовок, тело до следующего заголовка или ``#*# <``,
+    плюс наш комментарий comment над заголовком (если задан). False - активной секции с таким именем
+    в файле нет; если comment задан и строки над заголовком другие - секция не наша, файл не меняется."""
+    name = _name(name)
+    lines = _read_text(cfg_path).split("\n")
+    start = None
+    for i, ln in enumerate(lines):
+        m = HDR.match(ln)
+        if m and _name(m.group(1)) == name:
+            start = i
+            break
+    if start is None:
+        return False
+    begin = start
+    if comment:
+        cmt = comment.split("\n")
+        if lines[max(0, start - len(cmt)):start] != cmt:
+            return False
+        begin = max(0, start - len(cmt))
+    end = start + 1
+    while end < len(lines) and not HDR.match(lines[end]) and not lines[end].startswith("#*# <"):
+        end += 1
+    # пустая строка сразу после тела - часть записи секции (add_section оставляет её перед #*# <)
+    if end < len(lines) and not lines[end].strip() and end + 1 < len(lines) and lines[end + 1].startswith("#*# <"):
+        end += 1
+    atomic_write(cfg_path, "\n".join(lines[:begin] + lines[end:]), backup=backup)
+    return True
+
+
+def remove_autosave_sections(cfg_path, names, backup: bool = True) -> List[str]:
+    """Убрать из машинного блока SAVE_CONFIG (строки «#*# …») записи секций с именами names:
+    заголовок «#*# [name]» и его строки до следующего «#*# [». Возвращает убранные имена;
+    блока или совпадений нет - файл не меняется, пустой список. Нужно при удалении секций,
+    которые SAVE_CONFIG успел сохранить в printer.cfg: запись без секции в конфиге («Option
+    'sensor_type' must be specified») не даст Klipper стартовать. Прочие записи блока
+    (другие секции, заголовок, строки-разделители «#*#») не трогаются."""
+    wanted = {_name(n) for n in names}
+    lines = _read_text(cfg_path).split("\n")
+    out: List[str] = []
+    removed: List[str] = []
+    skipping = False
+    for ln in lines:
+        if ln.startswith("#*# <"):            # шапка блока SAVE_CONFIG
+            skipping = False
+            out.append(ln)
+            continue
+        m = re.match(r"^#\*# \[([^\]]+)\]", ln)
+        if m:
+            skipping = _name(m.group(1)) in wanted
+            if skipping:
+                removed.append(_name(m.group(1)))
+                continue
+        elif skipping and not ln.startswith("#*#"):
+            skipping = False                   # машинный блок кончился (правка после него)
+        if skipping:
+            continue
+        out.append(ln)
+    if removed:
+        atomic_write(cfg_path, "\n".join(out), backup=backup)
+    return removed
+
+
+def module_remove_include(cfg_path, file: str, backup: bool = True) -> None:
+    """Закомментировать строку [include file] (обратное к module_add_include: повторная установка
+    раскомментирует её). Активной строки нет - файл не меняется."""
+    pat = re.compile(r"^([ \t]*)(\[include[ \t]+%s\])" % re.escape(file))
+    text = _read_text(cfg_path)
+    new = "\n".join(pat.sub(r"\1#\2", ln) for ln in text.split("\n"))
+    if new != text:
+        atomic_write(cfg_path, new, backup=backup)
 
 
 def cfg_state(path) -> str:

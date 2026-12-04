@@ -19,7 +19,8 @@ from vostok import flashing  # noqa: E402
 from vostok.menu import prompt_tr  # noqa: E402
 
 PROMPT_FUNCS = {"ask_yn", "ask_choice", "confirm", "pause_hw"}
-FLOWS = ["install.py", "flashing.py", "configurator.py", "host.py", "update.py", "integrations.py"]
+FLOWS = ["install.py", "flashing.py", "configurator.py", "host.py", "update.py", "integrations.py",
+         "alps_extras.py"]
 
 
 def _shape(node: ast.AST):

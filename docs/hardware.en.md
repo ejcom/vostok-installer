@@ -96,7 +96,8 @@ Board pinout images live in [`pinouts/`](../pinouts/README.en.md) (a board-to-fi
 | `install_fluidd_theme.sh`, `fluidd-theme/` | K3D VOSTOK theme for Fluidd: logo, `custom.css`, preset |
 | `install_klipperscreen_theme.sh`, `klipperscreen-theme/` | K3D VOSTOK theme for KlipperScreen: `style.css`, `style.conf`, K3D mark, Tektur font |
 | `vostok/` | the Python package with all installer logic (stdlib only, Python 3.8+); the `*.sh` files in the root are thin wrappers over `python3 -m vostok <command>` |
-| `templates/` | blank electronics config without boards and drivers (`electronics_blank.cfg`), board presets (`boards/`) and driver presets (`drivers/`) |
+| `templates/` | blank electronics config without boards and drivers (`electronics_blank.cfg`), board presets (`boards/`) and driver presets (`drivers/`); the ALPS readings template (`alps_display.cfg`, installed by `install_alps_display.sh`) |
+| `extras/` | our Klipper module `load_cell_sensor.py` (MIT): the ALPS sensor weight served as the “temperature” of a `[temperature_sensor …]` object for the Fluidd/KlipperScreen sensors card; installed by `install_alps_display.sh` as the `klippy/extras/load_cell_sensor.py` symlink |
 | `tools/` | `gen_electronics.py` (electronics config generator; a wrapper over `vostok/electronics.py`), `gen_configs.py` (firmware build configs from the `boards/` registry) |
 | `pinouts/` | board pinout images with sources (`SOURCES.tsv`) |
 | `boards/` | board registry: one `<id>.board` file per board (build parameters, labels, DFU hints, whether verified on hardware) |

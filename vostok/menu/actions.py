@@ -19,7 +19,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import Callable, Dict, Iterator, List, Optional, Tuple
 
-from .. import VostokError, integrations, install, ui, update
+from .. import VostokError, alps_extras, cfgfile, integrations, install, ui, update
 from .. import configurator as cf
 from ..system import Runner
 from . import i18n, prompts
@@ -223,7 +223,9 @@ class InstallArgs:
     reflash: bool = False
     upgrade: bool = False
     skip_boards: List[str] = field(default_factory=list)   # alps|alps0|alps1|main|heads
-    # ks = установка KlipperScreen (отдельный этап: ставится и при снятом этапе ПО)
+    # ks = установка KlipperScreen (отдельный этап: ставится и при снятом этапе ПО);
+    # autopa/alps_display по умолчанию ключей не имеют - «ключ present»: решение (в т.ч. вопрос)
+    # принимает сам поток install, мастер передаёт флаг только при ALPS, выбранных числом
     stages: Dict[str, bool] = field(default_factory=lambda: {"software": True, "ks": True, "flash": True,
                                                              "config": True, "button": True, "theme": True})
 
@@ -255,6 +257,16 @@ class InstallArgs:
             out.append("--skip-button")
         if not self.stages.get("theme", True):
             out.append("--skip-theme")
+        # компоненты ALPS: правило «ключ present» - ключа нет (мастер с ALPS=0) - ни флага,
+        # вопрос решит сам поток install; включён - позитивный флаг, выключен - --no-*
+        if self.stages.get("autopa"):
+            out.append("--autopa")
+        elif "autopa" in self.stages:
+            out.append("--no-autopa")
+        if self.stages.get("alps_display"):
+            out.append("--alps-display")
+        elif "alps_display" in self.stages:
+            out.append("--no-alps-display")
         for board in self.skip_boards:
             out += ["--skip-board", board]
         if self.reflash:
@@ -281,7 +293,7 @@ def flash_only_args(which: str, base: InstallArgs) -> InstallArgs:
                        main_flash=base.main_flash,
                        dry_run=base.dry_run, reflash=True, skip_boards=skips,
                        stages={"software": False, "ks": False, "flash": True, "config": False, "button": False,
-                               "theme": False})
+                               "theme": False, "autopa": False, "alps_display": False})
 
 
 @dataclass
@@ -347,6 +359,15 @@ class ButtonArgs:
         return out
 
 
+@dataclass
+class ExtraArgs:
+    """Параметры AutoPA и показаний ALPS -> argv alps_extras.main_* (единственная опция - удаление)."""
+    uninstall: bool = False
+
+    def argv(self) -> List[str]:
+        return ["--uninstall"] if self.uninstall else []
+
+
 # точки входа - через словарь, чтобы тесты подменяли (mock.patch.dict или patch.object)
 def _install(argv: List[str]) -> int:
     return install.main(argv)
@@ -372,9 +393,18 @@ def _ks_theme(argv: List[str]) -> int:
     return integrations.main_ks_theme(argv)
 
 
+def _autopa(argv: List[str]) -> int:
+    return alps_extras.main_autopa(argv)
+
+
+def _alps_display(argv: List[str]) -> int:
+    return alps_extras.main_alps_display(argv)
+
+
 CALLS: Dict[str, Callable[[List[str]], int]] = {
     "install": _install, "update": _update, "configure": _configure,
     "button": _button, "theme": _theme, "ks-theme": _ks_theme,
+    "autopa": _autopa, "alps-display": _alps_display,
 }
 
 
@@ -418,6 +448,34 @@ def status_ks_theme(f: Facts) -> str:
 
 def status_button(f: Facts) -> str:
     return i18n.tr("st.theme_yes") if os.path.isfile(BUTTON_UNIT) else i18n.tr("st.theme_no")
+
+
+def alps_present(f: Facts) -> bool:
+    """ALPS прописаны в printer.cfg: есть секция [mcu alps…] (работает при любом cfg_state;
+    нет файла, битый файл, любая ошибка чтения - False, пункты меню просто не показываются)."""
+    try:
+        return any(name.startswith("mcu alps") for name, _, _ in cfgfile.list_mcus(f.printer_cfg))
+    except Exception:
+        return False
+
+
+def status_autopa(f: Facts) -> str:
+    """установлен / частично / нет: симлинк extra (klippy/extras/autopa) + активная секция [autopa]."""
+    link = os.path.join(f.klipper_dir, "klippy", "extras", "autopa")
+    has_link = os.path.islink(link) or os.path.isdir(link)
+    has_section = cfgfile.section_state(f.printer_cfg, "autopa") == "active"
+    if has_link and has_section:
+        return i18n.tr("st.installed")
+    return i18n.tr("st.partial") if (has_link or has_section) else i18n.tr("st.none")
+
+
+def status_alps_display(f: Facts) -> str:
+    """включены / выключены: активный [include alps_display.cfg] или обёртки [temperature_sensor …]
+    с sensor_type: load_cell_sensor (показания, настроенные вручную)."""
+    if cfgfile.module_state(f.printer_cfg, alps_extras.ALPS_DISPLAY_FILE) == "active" \
+            or alps_extras.sensor_sections(f.printer_cfg):
+        return i18n.tr("st.enabled")
+    return i18n.tr("st.disabled")
 
 
 def klipper_version(f: Facts, runner: Optional[Runner] = None) -> str:

@@ -337,7 +337,11 @@ serial: /dev/serial/by-id/usb-Klipper_stm32f072xb_DRYRUN-if00
 Что осталось сделать вручную:
   1. Адаптировать electronics_*.cfg под вашу электронику (драйверы, термисторы, пины) и проверить printer.cfg: все параметры описаны комментариями.
   2. Проверить термисторы голов: возьмите термистор пальцами, температура должна расти у нужной головы (иначе поменяйте T0CB и T1CB местами).
-  3. ALPS: добавьте [static_pwm_clock]/[load_cell_probe] (см. документацию ALPS) и выполните LOAD_CELL_CALIBRATE.
+  3. ALPS:
+     - зонд: раскомментируйте блок [static_pwm_clock alps_clk]/[load_cell_probe] в electronics_*.cfg и выполните LOAD_CELL_CALIBRATE (при включённом зонде показания берутся из него - install_alps_display.sh);
+     - показания (вес, г) в секции датчиков Fluidd/KlipperScreen: по желанию - <INSTALL>/install_alps_display.sh или меню -> Показания ALPS;
+       пока нет counts_per_gram/reference_tare_counts, во фронтах -273.2: ALPS_TARE обнуляет до перезапуска (число из ответа - в printer.cfg) или LOAD_CELL_CALIBRATE LOAD_CELL=alps_t0 (сохранит сам);
+     - AutoPA: по желанию - <INSTALL>/install_autopa.sh или меню -> AutoPA.
   4. Fluidd: ⏻ (вверху справа) -> mcu-update -> Start обновляет Klipper и прошивки всех MCU.
   5. Конфиг можно перенастроить отдельно, без переустановки (драйверы, другая проводка, модули вроде chamber_heater.cfg): <INSTALL>/configure_vostok.sh
   6. Если у вашей платы другой кварц или смещение загрузчика, настройте configs/*.config через make menuconfig KCONFIG_CONFIG=...
@@ -350,6 +354,108 @@ serial: /dev/serial/by-id/usb-Klipper_stm32f072xb_DRYRUN-if00
     онлайн: https://github.com/ejcom/vostok-installer/blob/main/pinouts/Fysetc/H36/v2_0/pinout.pdf
   ALPS: официального листа распиновки нет; подключение - в гайде: https://k3d.tech/vostok/manual/electronics/firmware/
 установка завершена
+@@@@ CASE install/dry_alps_extras
+$ install_vostok.sh --dry-run --main h723 --heads none --alps 2 -y --autopa --alps-display --skip-software --skip-flash --skip-config --skip-button --skip-theme --skip-klipperscreen
+# rc=0
+
+== Проверки ==
+ОС: <ОС хоста>
+проверки пройдены
+
+== Окружение ==
+  [ок]   базовые утилиты, apt, dpkg, systemctl, sudo
+  [ок]   systemd запущен
+  [ок]   место на диске: 99000 МБ
+  [ок]   память (ОЗУ + swap): <N> МБ
+  [ок]   python3 <версия>
+KlipperScreen пропущен (--skip-klipperscreen)
+
+== Инструменты ==
+  [ок]   python3
+  [ок]   git
+  [ок]   curl
+  [ок]   tar
+
+== Определение подключённых MCU ==
+Устройства в /dev/serial/by-id:
+  <список by-id хоста скрыт нормализацией>
+Устройств в режиме DFU (0483:df11): 0
+
+План установки:
+  Главная плата: Octopus Pro v1.1 H723, режим: USB
+  Платы голов: нет
+  ALPS: 2
+
+Шаги с железом:
+  1. ALPS левый (T0): katapult и Klipper за один сеанс DFU
+  2. ALPS правый (T1): katapult и Klipper за один сеанс DFU
+  3. Octopus Pro v1.1 H723: katapult и Klipper по DFU (джампер BOOT0; можно выбрать katapult по DFU + Klipper через katapult), режим: USB
+  4. Прошивки собираются из <INSTALL>/configs и <INSTALL>/configs/katapult
+Прошивка пропущена (--skip-flash), конфигурация принтера не менялась (--skip-config)
+
+== Запуск Klipper ==
+[dry-run] systemctl start klipper; проверка ready и версий MCU
+
+== AutoPA (калибровка Pressure Advance по ALPS) ==
+[dry-run] <INSTALL>/install_autopa.sh -y
+
+== Показания ALPS в Fluidd и KlipperScreen ==
+[dry-run] <INSTALL>/install_alps_display.sh -y
+
+Что осталось сделать вручную:
+  1. Адаптировать electronics_*.cfg под вашу электронику (драйверы, термисторы, пины) и проверить printer.cfg: все параметры описаны комментариями.
+  2. Проверить термисторы голов: возьмите термистор пальцами, температура должна расти у нужной головы (иначе поменяйте T0CB и T1CB местами).
+  3. ALPS:
+     - зонд: раскомментируйте блок [static_pwm_clock alps_clk]/[load_cell_probe] в electronics_*.cfg и выполните LOAD_CELL_CALIBRATE (при включённом зонде показания берутся из него - install_alps_display.sh);
+     - показания (вес, г) в секции датчиков Fluidd/KlipperScreen: включены - обнуление ALPS_TARE (KlipperScreen: пункт меню «ALPS»);
+       пока нет counts_per_gram/reference_tare_counts, во фронтах -273.2: ALPS_TARE обнуляет до перезапуска (число из ответа - в printer.cfg) или LOAD_CELL_CALIBRATE LOAD_CELL=alps_t0 (сохранит сам);
+     - AutoPA: установлен - http://<адрес принтера>/autopa/.
+  4. Fluidd: ⏻ (вверху справа) -> mcu-update -> Start обновляет Klipper и прошивки всех MCU.
+  5. Конфиг можно перенастроить отдельно, без переустановки (драйверы, другая проводка, модули вроде chamber_heater.cfg): <INSTALL>/configure_vostok.sh
+  6. Если у вашей платы другой кварц или смещение загрузчика, настройте configs/*.config через make menuconfig KCONFIG_CONFIG=...
+
+Распиновка ваших плат (сверьте проводку по схеме):
+  Распиновка Octopus Pro v1.1 H723: <INSTALL>/pinouts/BTT/Octopus_Pro/v1_1/pinout.jpg
+    онлайн: https://github.com/ejcom/vostok-installer/blob/main/pinouts/BTT/Octopus_Pro/v1_1/pinout.jpg
+  Внимание, Octopus Pro v1.1 H723: в v1.1 часть пинов изменена относительно v1.0 и не совпадает с листами/конфигами v1.0: HE0=PA0 (было PA2), HE2=PB0 (было PB10), Motor3-EN=PA2 (было PA0), RGB=PB10 (было PB0); Motor3-EN на картинке не указан. Список изменений: https://github.com/bigtreetech/BIGTREETECH-OCTOPUS-Pro#changes-in-v11-compared-to-v10
+  ALPS: официального листа распиновки нет; подключение - в гайде: https://k3d.tech/vostok/manual/electronics/firmware/
+установка завершена
+@@@@ CASE install/dry_autopa_no_alps
+$ install_vostok.sh --dry-run --main h723 --heads none --alps 0 -y --autopa --skip-software --skip-flash --skip-config --skip-button --skip-theme --skip-klipperscreen
+# rc=1
+
+== Проверки ==
+ОС: <ОС хоста>
+проверки пройдены
+
+== Окружение ==
+  [ок]   базовые утилиты, apt, dpkg, systemctl, sudo
+  [ок]   systemd запущен
+  [ок]   место на диске: 99000 МБ
+  [ок]   память (ОЗУ + swap): <N> МБ
+  [ок]   python3 <версия>
+KlipperScreen пропущен (--skip-klipperscreen)
+
+== Инструменты ==
+  [ок]   python3
+  [ок]   git
+  [ок]   curl
+  [ок]   tar
+
+== Определение подключённых MCU ==
+Устройства в /dev/serial/by-id:
+  <список by-id хоста скрыт нормализацией>
+Устройств в режиме DFU (0483:df11): 0
+
+План установки:
+  Главная плата: Octopus Pro v1.1 H723, режим: USB
+  Платы голов: нет
+  ALPS: 0
+
+Шаги с железом:
+  1. Octopus Pro v1.1 H723: katapult и Klipper по DFU (джампер BOOT0; можно выбрать katapult по DFU + Klipper через katapult), режим: USB
+  2. Прошивки собираются из <INSTALL>/configs и <INSTALL>/configs/katapult
+ОШИБКА: --autopa: датчики ALPS не найдены (укажите --alps 1 или 2)
 @@@@ CASE install/dry_cfg_local_off
 $ install_vostok.sh --dry-run --main h723 --heads none --alps 0 -y
 # rc=0

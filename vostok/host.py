@@ -61,6 +61,10 @@ class Options:
     alps_flash: str = ""            # dfu|katapult
     check_can: bool = False
     yes: bool = False
+    autopa: bool = False            # AutoPA - калибровка PA по тензодатчику (--autopa; вопрос - с умолчанием «нет»)
+    alps_display: bool = False      # показания ALPS в секции датчиков Fluidd/KlipperScreen (--alps-display)
+    no_autopa: bool = False         # явный отказ: не устанавливать и не спрашивать (--no-autopa)
+    no_alps_display: bool = False   # явный отказ (--no-alps-display)
 
     def board_skipped(self, name: str) -> bool:
         """Задан ли --skip-board для этой платы."""
@@ -81,6 +85,8 @@ class Env:
     kiauh_repo_url: str
     ks_dir: str                             # KlipperScreen (KS_DIR - та же переменная, что у скрипта темы)
     klipperscreen_repo_url: str
+    autopa_dir: str                         # AutoPA (AUTOPA_DIR - та же переменная, что читают vostok/alps_extras и обёртка)
+    autopa_repo_url: str
     min_free_mb: int = 2048
     min_mem_mb: int = 1024
     kernel_config: str = ""
@@ -112,6 +118,8 @@ class Env:
             kiauh_repo_url=e.get("KIAUH_REPO_URL") or "https://github.com/dw-0/kiauh",
             ks_dir=e.get("KS_DIR") or home + "/KlipperScreen",
             klipperscreen_repo_url=e.get("KLIPPERSCREEN_REPO_URL") or "https://github.com/KlipperScreen/KlipperScreen",
+            autopa_dir=e.get("AUTOPA_DIR") or home + "/autopa",
+            autopa_repo_url=e.get("AUTOPA_REPO_URL") or "https://github.com/G0BL1N/autopa.git",
             min_free_mb=num("MIN_FREE_MB", 2048), min_mem_mb=num("MIN_MEM_MB", 1024),
             kernel_config=e.get("KERNEL_CONFIG") or "", user_groups=e.get("USER_GROUPS") or "",
             user_groups_db=e.get("USER_GROUPS_DB") or "")

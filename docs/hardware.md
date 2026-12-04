@@ -96,7 +96,8 @@ Katapult у всех плат пишется по DFU с 0x08000000. USB у вс
 | `install_fluidd_theme.sh`, `fluidd-theme/` | тема K3D VOSTOK для Fluidd: логотип, `custom.css`, пресет |
 | `install_klipperscreen_theme.sh`, `klipperscreen-theme/` | тема K3D VOSTOK для KlipperScreen: `style.css`, `style.conf`, знак K3D, шрифт Tektur |
 | `vostok/` | Python-пакет, в котором работает вся логика установщика (stdlib, Python 3.8+); `*.sh` в корне - тонкие обёртки над `python3 -m vostok <команда>` |
-| `templates/` | шаблон конфига электроники без плат и драйверов (`electronics_blank.cfg`), пресеты плат (`boards/`) и драйверов (`drivers/`) |
+| `templates/` | шаблон конфига электроники без плат и драйверов (`electronics_blank.cfg`), пресеты плат (`boards/`) и драйверов (`drivers/`); шаблон показаний ALPS (`alps_display.cfg`, ставит `install_alps_display.sh`) |
+| `extras/` | модуль Klipper `load_cell_sensor.py` (наш, MIT): вес датчиков ALPS как «температура» объекта `[temperature_sensor …]` для секции датчиков Fluidd/KlipperScreen; ставится `install_alps_display.sh` симлинком `klippy/extras/load_cell_sensor.py` |
 | `tools/` | `gen_electronics.py` (генерация конфига электроники; обёртка над `vostok/electronics.py`), `gen_configs.py` (конфиги сборки прошивок по реестру `boards/`) |
 | `pinouts/` | картинки распиновки плат с источниками (`SOURCES.tsv`) |
 | `boards/` | реестр плат: по файлу `<id>.board` на плату (параметры сборки, подписи, подсказки DFU, проверена ли на железе) |

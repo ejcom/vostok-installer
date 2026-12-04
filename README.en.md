@@ -41,6 +41,8 @@ Optionally, install the standard K3D VOSTOK 9.5 configuration in one command, wi
 
 The two commands differ only in the ALPS sensors (`--alps 2` flashes both and adds the `[mcu alps]` and `[mcu alps_t1]` sections to `printer.cfg`; connect the left toolhead sensor first). `-y` answers every question of the installer, but the `sudo` password and Enter at the board steps (enter DFU, leave DFU and unplug USB) are still entered by hand. If your build differs from the stock one (other boards, drivers, chamber heater), run the installer with questions or add the options you need from [Installation](docs/install.en.md).
 
+Optional (only with ALPS sensors): AutoPA — automatic Pressure Advance calibration, and the sensor weight readings in the Fluidd and KlipperScreen sensors card (the frontends hard-code the °C label) — the `--autopa` / `--alps-display` flags during the installation, the `./install_autopa.sh` / `./install_alps_display.sh` commands on a finished printer, or the “Themes & services” menu items ([details](docs/autopa.en.md)).
+
 Mainboards: Octopus Pro (H723 — verified; F446, F429), Manta M8P (v2.0 — verified), Fysetc Spider, FLY-C8, Octopus (non-Pro) and Max EZ, Kraken, LDO Leviathan, FLY Super8 / Super8 Pro, MKS Monster8 V2; select with `--main <id>`, list with `./install_vostok.sh --list-boards`. ⚠️ The other boards are **not yet verified on hardware**; the list of what is unverified: [docs/hardware.en.md](docs/hardware.en.md#mainboards).
 
 ## Contents
@@ -54,6 +56,7 @@ Mainboards: Octopus Pro (H723 — verified; F446, F429), Manta M8P (v2.0 — ver
 | [Full-screen menu](docs/menu.en.md) | `vostok_menu.sh`: install, flashing, themes and diagnostics as a menu (ru/en) |
 | [Config setup](docs/configure.en.md) | `configure_vostok.sh` separately from the installation; full description: [CONFIGURATOR.en.md](CONFIGURATOR.en.md) |
 | [Fluidd and KlipperScreen theme](docs/theme.en.md) | Fluidd and the touchscreen in the K3D VOSTOK style |
+| [AutoPA and ALPS readings](docs/autopa.en.md) | optional with ALPS sensors: AutoPA — automatic Pressure Advance calibration, and the sensor weight in the Fluidd and KlipperScreen sensors card |
 | [Update button](docs/update-button.en.md) | updating Klipper and board firmware from Fluidd |
 | [If flashing failed](docs/troubleshooting.en.md) | retry, DFU, CAN, manual flashing |
 | [Firmware build settings](docs/build-configs.en.md) | `configs/`, `devices.tsv` |
@@ -73,3 +76,4 @@ Code and documentation — [MIT](LICENSE). Exceptions:
 - board pinout images (`pinouts/`) belong to the board manufacturers and are stored here with the source named; their repositories do not state a licence (see [`pinouts/SOURCES.tsv`](pinouts/SOURCES.tsv));
 - the Tektur font (`klipperscreen-theme/fonts/`) — SIL Open Font License 1.1 (see the `OFL.txt` next to it);
 - `configs/*.config` and `templates/*.cfg` are derived from the Klipper and vostok_configuration configs; the licences of the source repositories apply to them.
+- AutoPA (installed by `install_autopa.sh`) is a third-party project, [G0BL1N/autopa](https://github.com/G0BL1N/autopa), licensed AGPL-3.0: its code is not part of the installer, the script only clones the repository into `~/autopa`. The `templates/alps_display.cfg` template is based on the VOSTOK configuration; the Klipper module `extras/load_cell_sensor.py` (installed as the `klippy/extras/load_cell_sensor.py` symlink) is part of the installer, MIT licensed.
