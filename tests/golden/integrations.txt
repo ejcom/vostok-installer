@@ -65,7 +65,7 @@ min_temp/max_temp этим сенсорам не задавайте (игнор�
 # симлинк load_cell_sensor.py: <INSTALL>/extras/load_cell_sensor.py
 ## дерево pd/config
 KlipperScreen.conf	560	084f7cabf63dfc69
-alps_display.cfg	5756	91323ac93c9b8e42
+alps_display.cfg	5888	db42931456f2fada
 chamber_heater.cfg	56595	54aec41f75adcf51
 electronics_octopus_pro_v1.1_h723_5x2240_2xH36v1.3.cfg	7510	db46de426f3249e0
 printer.cfg	19994	006e4f453c23400e
@@ -120,8 +120,9 @@ params: {"script":"ALPS_TARE"}
 #   LOAD_CELL_CALIBRATE LOAD_CELL=alps_t0 — калибровка с известным грузом: TARE, CALIBRATE
 #     GRAMS=…, ACCEPT, SAVE_CONFIG — Klipper впишет counts_per_gram и reference_tare_counts
 #     в блок SAVE_CONFIG файла printer.cfg (не этого!);
-#   ALPS_TARE — обнулить без грузов: до перезапуска Klipper, показания включает сразу; число
-#     из ответа LOAD_CELL_TARE впишите в printer.cfg ПОСЛЕ include (переопределение —
+#   ALPS_TARE — обнулить без грузов: тарировка живёт до перезапуска Klipper; сам по себе
+#     он показаний НЕ включает — без калибровки во фронтах остаётся -273.2. Число из
+#     ответа LOAD_CELL_TARE впишите в printer.cfg ПОСЛЕ include (переопределение —
 #     «последний выигрывает»; повторять строку sensor_type нельзя):
 #     [load_cell alps_t0]
 #     counts_per_gram: 138
@@ -215,7 +216,7 @@ Klipper перезапущен, состояние ready
 min_temp/max_temp этим сенсорам не задавайте (игнорируются). Удалить: <INSTALL>/install_alps_display.sh --uninstall
 ## дерево pd/config
 KlipperScreen.conf	560	084f7cabf63dfc69
-alps_display.cfg	5756	91323ac93c9b8e42
+alps_display.cfg	5888	db42931456f2fada
 chamber_heater.cfg	56595	54aec41f75adcf51
 electronics_octopus_pro_v1.1_h723_5x2240_2xH36v1.3.cfg	7510	db46de426f3249e0
 printer.cfg	19994	006e4f453c23400e
@@ -250,8 +251,9 @@ printer.cfg.bak-<ДАТА>	(резервная копия)
 #   LOAD_CELL_CALIBRATE LOAD_CELL=alps_t0 — калибровка с известным грузом: TARE, CALIBRATE
 #     GRAMS=…, ACCEPT, SAVE_CONFIG — Klipper впишет counts_per_gram и reference_tare_counts
 #     в блок SAVE_CONFIG файла printer.cfg (не этого!);
-#   ALPS_TARE — обнулить без грузов: до перезапуска Klipper, показания включает сразу; число
-#     из ответа LOAD_CELL_TARE впишите в printer.cfg ПОСЛЕ include (переопределение —
+#   ALPS_TARE — обнулить без грузов: тарировка живёт до перезапуска Klipper; сам по себе
+#     он показаний НЕ включает — без калибровки во фронтах остаётся -273.2. Число из
+#     ответа LOAD_CELL_TARE впишите в printer.cfg ПОСЛЕ include (переопределение —
 #     «последний выигрывает»; повторять строку sensor_type нельзя):
 #     [load_cell alps_t0]
 #     counts_per_gram: 138
@@ -376,7 +378,7 @@ Klipper перезапущен, состояние ready
 min_temp/max_temp этим сенсорам не задавайте (игнорируются). Удалить: <INSTALL>/install_alps_display.sh --uninstall
 # симлинк load_cell_sensor.py: <INSTALL>/extras/load_cell_sensor.py
 ## дерево pd/config
-alps_display.cfg	4699	1edd0986dedd096e
+alps_display.cfg	4831	7a30be45faa4b20c
 chamber_heater.cfg	56595	54aec41f75adcf51
 electronics_octopus_pro_v1.1_h723_5x2240_2xH36v1.3.cfg	7510	db46de426f3249e0
 printer.cfg	20657	a93e46dd9814529c
@@ -410,8 +412,9 @@ printer.cfg.bak-<ДАТА>	(резервная копия)
 #   LOAD_CELL_CALIBRATE LOAD_CELL=alps_t0 — калибровка с известным грузом: TARE, CALIBRATE
 #     GRAMS=…, ACCEPT, SAVE_CONFIG — Klipper впишет counts_per_gram и reference_tare_counts
 #     в блок SAVE_CONFIG файла printer.cfg (не этого!);
-#   ALPS_TARE — обнулить без грузов: до перезапуска Klipper, показания включает сразу; число
-#     из ответа LOAD_CELL_TARE впишите в printer.cfg ПОСЛЕ include (переопределение —
+#   ALPS_TARE — обнулить без грузов: тарировка живёт до перезапуска Klipper; сам по себе
+#     он показаний НЕ включает — без калибровки во фронтах остаётся -273.2. Число из
+#     ответа LOAD_CELL_TARE впишите в printer.cfg ПОСЛЕ include (переопределение —
 #     «последний выигрывает»; повторять строку sensor_type нельзя):
 #     [load_cell alps_t0]
 #     counts_per_gram: 138
@@ -478,7 +481,7 @@ Klipper перезапущен, состояние ready
 min_temp/max_temp этим сенсорам не задавайте (игнорируются). Удалить: <INSTALL>/install_alps_display.sh --uninstall
 ## дерево pd/config
 KlipperScreen.conf	560	084f7cabf63dfc69
-alps_display.cfg	5756	91323ac93c9b8e42
+alps_display.cfg	5888	db42931456f2fada
 chamber_heater.cfg	56595	54aec41f75adcf51
 electronics_octopus_pro_v1.1_h723_5x2240_2xH36v1.3.cfg	7510	db46de426f3249e0
 printer.cfg	19995	be711c23200d2e48
@@ -533,8 +536,9 @@ params: {"script":"ALPS_TARE"}
 #   LOAD_CELL_CALIBRATE LOAD_CELL=alps_t0 — калибровка с известным грузом: TARE, CALIBRATE
 #     GRAMS=…, ACCEPT, SAVE_CONFIG — Klipper впишет counts_per_gram и reference_tare_counts
 #     в блок SAVE_CONFIG файла printer.cfg (не этого!);
-#   ALPS_TARE — обнулить без грузов: до перезапуска Klipper, показания включает сразу; число
-#     из ответа LOAD_CELL_TARE впишите в printer.cfg ПОСЛЕ include (переопределение —
+#   ALPS_TARE — обнулить без грузов: тарировка живёт до перезапуска Klipper; сам по себе
+#     он показаний НЕ включает — без калибровки во фронтах остаётся -273.2. Число из
+#     ответа LOAD_CELL_TARE впишите в printer.cfg ПОСЛЕ include (переопределение —
 #     «последний выигрывает»; повторять строку sensor_type нельзя):
 #     [load_cell alps_t0]
 #     counts_per_gram: 138
@@ -628,7 +632,7 @@ Klipper перезапущен, состояние ready
 Пока нет калибровки/тары, во фронтах -273.2: ALPS_TARE обнуляет до перезапуска (число из ответа - в printer.cfg), LOAD_CELL_CALIBRATE LOAD_CELL=alps_t0 сохранит сам
 min_temp/max_temp этим сенсорам не задавайте (игнорируются). Удалить: <INSTALL>/install_alps_display.sh --uninstall
 ## дерево pd/config
-alps_display.cfg	5201	e902c11a1f5ddba4
+alps_display.cfg	5333	05efe4e5c540f019
 chamber_heater.cfg	56595	54aec41f75adcf51
 electronics_octopus_pro_v1.1_h723_5x2240_2xH36v1.3.cfg	7832	776b93e5c28f3b93
 printer.cfg	19994	006e4f453c23400e
@@ -662,8 +666,9 @@ printer.cfg.bak-<ДАТА>	(резервная копия)
 #   LOAD_CELL_CALIBRATE LOAD_CELL=alps_t0 — калибровка с известным грузом: TARE, CALIBRATE
 #     GRAMS=…, ACCEPT, SAVE_CONFIG — Klipper впишет counts_per_gram и reference_tare_counts
 #     в блок SAVE_CONFIG файла printer.cfg (не этого!);
-#   ALPS_TARE — обнулить без грузов: до перезапуска Klipper, показания включает сразу; число
-#     из ответа LOAD_CELL_TARE впишите в printer.cfg ПОСЛЕ include (переопределение —
+#   ALPS_TARE — обнулить без грузов: тарировка живёт до перезапуска Klipper; сам по себе
+#     он показаний НЕ включает — без калибровки во фронтах остаётся -273.2. Число из
+#     ответа LOAD_CELL_TARE впишите в printer.cfg ПОСЛЕ include (переопределение —
 #     «последний выигрывает»; повторять строку sensor_type нельзя):
 #     [load_cell alps_t0]
 #     counts_per_gram: 138

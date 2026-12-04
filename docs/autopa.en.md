@@ -118,10 +118,10 @@ options:
   a known weight: `TARE`, `CALIBRATE GRAMS=…`, `ACCEPT`, `SAVE_CONFIG` — Klipper writes
   `counts_per_gram` and `reference_tare_counts` into the `SAVE_CONFIG` block of `printer.cfg`
   (not this file!) — the preferred path;
-- `ALPS_TARE` — zero the sensors without weights: the readings appear immediately, but the
-  tare lives until the next Klipper restart. Put the number from the `LOAD_CELL_TARE` answer
-  into `printer.cfg` **after** `[include alps_display.cfg]` (an override — the last value
-  wins; do not repeat the `sensor_type` line):
+- `ALPS_TARE` — zero the sensors without weights: the tare lives until the next Klipper
+  restart, but it does not enable the readings by itself — without calibration
+  (`counts_per_gram` + `reference_tare_counts`) the frontends keep showing -273.2. Put the
+  number from the `LOAD_CELL_TARE` answer into `printer.cfg` **after** `[include alps_display.cfg]` (an override — the last value wins; do not repeat the `sensor_type` line):
 
       [load_cell alps_t0]
       counts_per_gram: 138

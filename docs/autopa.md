@@ -108,8 +108,9 @@ True`); иначе пишется обычный `[load_cell]`. Если `[load_
   грузом: `TARE`, `CALIBRATE GRAMS=…`, `ACCEPT`, `SAVE_CONFIG` — Klipper сам впишет
   `counts_per_gram` и `reference_tare_counts` в блок `SAVE_CONFIG` файла `printer.cfg`
   (не этого файла!) — предпочтительный путь;
-- `ALPS_TARE` — обнулить без грузов: показания появляются сразу, но тарировка живёт до
-  перезапуска Klipper. Число из ответа `LOAD_CELL_TARE` впишите в `printer.cfg` **после**
+- `ALPS_TARE` — обнулить без грузов: тарировка живёт до перезапуска Klipper, но сам он
+  показаний не включает — без калибровки (`counts_per_gram` + `reference_tare_counts`)
+  во фронтах остаётся -273.2. Число из ответа `LOAD_CELL_TARE` впишите в `printer.cfg` **после**
   `[include alps_display.cfg]` (переопределение — «последний выигрывает», строку `sensor_type`
   повторять нельзя):
 
