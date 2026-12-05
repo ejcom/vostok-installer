@@ -5,16 +5,17 @@ import os
 import sys
 from typing import Callable, Dict, List, Optional
 
-from . import VostokError, alps_extras, configurator, install, integrations, menu, ui, update
+from . import VostokError, alps_calibrate, alps_extras, configurator, install, integrations, menu, ui, update
 
 # Реестр команд: имя -> main(argv) -> код выхода. Каждый агент добавляет только свою строку:
-# update, install, configure, button, theme, ks-theme, autopa, alps-display, menu.
+# update, install, configure, button, theme, ks-theme, autopa, alps-display, alps-calibrate, menu.
 COMMANDS: Dict[str, Callable[[List[str]], int]] = {}
 COMMANDS["button"] = integrations.main_button
 COMMANDS["theme"] = integrations.main_theme
 COMMANDS["ks-theme"] = integrations.main_ks_theme
 COMMANDS["autopa"] = alps_extras.main_autopa
 COMMANDS["alps-display"] = alps_extras.main_alps_display
+COMMANDS["alps-calibrate"] = alps_calibrate.main_alps_calibrate
 COMMANDS["update"] = update.main
 COMMANDS["configure"] = configurator.main
 COMMANDS["install"] = install.main

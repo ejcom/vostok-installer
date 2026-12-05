@@ -47,6 +47,24 @@ EXACT: Dict[str, str] = {
         "Klipper did not start with the [autopa] section. Remove the section and restart Klipper?",
     "Klipper не запустился с alps_display.cfg. Отключить показания и перезапустить Klipper?":
         "Klipper did not start with alps_display.cfg. Disable the readings and restart Klipper?",
+    # --- вопросы калибровки ALPS (alps_calibrate.py)
+    "Как приложить известную нагрузку к датчику?":
+        "How should the known load be applied to the sensor?",
+    "Собранный принтер: кухонные весы на столе, сопло на чашу весов":
+        "Assembled printer: kitchen scales on the bed, nozzle on the scale pan",
+    "На столе (стенд): груз известной массы на нагревательном блоке":
+        "At the bench: a known weight on the heater block",
+    "Нагрузка, граммов:": "Load, grams:",
+    "Нагрузка меньше 700 г: Klipper потребует отличия от нуля минимум на ~610 г. Продолжить?":
+        "The load is below 700 g: Klipper requires at least ~610 g of difference from zero. Continue?",
+    "В Klipper уже активен режим калибровки. Прервать его (ABORT) и начать заново?":
+        "A calibration session is already active in Klipper. Abort it (ABORT) and start over?",
+    "Ошибка калибровки. Что делать?": "Calibration failed. What should I do?",
+    "Повторить замер (проверить нагрузку)": "Retry the measurement (check the load)",
+    "Начать датчик заново": "Start the sensor over",
+    "Прервать мастер": "Abort the wizard",
+    "Сохранить калибровку в printer.cfg? SAVE_CONFIG перезапишет файл и перезапустит Klipper.":
+        "Save the calibration to printer.cfg? SAVE_CONFIG will rewrite the file and restart Klipper.",
     # --- варианты меню повтора прошивки (flashing.MENU_*)
     "Повторить": "Retry",
     "Прошить katapult и Klipper сразу по DFU": "Flash katapult and Klipper in one DFU session",
@@ -208,6 +226,15 @@ PATTERNS: List[Tuple[str, str]] = [
     ("Подключите к %s по CAN ТОЛЬКО левую голову %s (правую отключите) и нажмите Enter.",
      "Connect ONLY the left toolhead {1} to {0} over CAN (disconnect the right one) and press Enter."),
     ("Драйвер %s:", "Driver for the {0}:"),
+    # калибровка ALPS (alps_calibrate.py): паузы и вопрос перекалибровки
+    ("Снимите всю нагрузку с датчика %s (сопло и блок должны быть свободны).",
+     "Remove all load from {0} (the nozzle and block must be free)."),
+    ("Поставьте весы на стол под соплом %s и опустите сопло на чашу до %s г.",
+     "Put the scales on the bed under the {0} nozzle and lower the nozzle onto the pan to {1} g."),
+    ("Положите или подвесьте груз %s г на нагревательный блок %s (касается только блока).",
+     "Place or hang a {0} g weight on the heater block of {1} (touching the block only)."),
+    ("Counts/gram %s сильно отличается от типичных ~138. Откалибровать %s заново?",
+     "Counts/gram {0} is far from the typical ~138. Calibrate {1} again?"),
     # подсказки после прошивки katapult (main_dfu_after_text и ей подобные)
     ("Снимите джампер BOOT0 с %s и ДВАЖДЫ быстро нажмите RESET (одиночный RESET после прошивки по DFU может не "
      "запустить katapult).",

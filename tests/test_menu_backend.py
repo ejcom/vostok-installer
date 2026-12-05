@@ -169,6 +169,19 @@ class TestForm(unittest.TestCase):
         self.assertIn("--scrolltext", argv)
         self.assertLess(argv.index("--scrolltext"), argv.index("--textbox"))
 
+    def test_input_argv_and_results(self):
+        """Ввод числа: --inputbox с умолчанием; результат - введённая строка, пустой ввод = default."""
+        backend, _, procs, _ = make_backend(rc=0, out=b"1200\n")
+        self.assertEqual(backend.input("Титул", "Текст", default="1000"), "1200")
+        argv = procs[0][0]
+        self.assertEqual(argv[argv.index("--inputbox") + 1], "Текст")
+        self.assertEqual(argv[argv.index("--inputbox") + 4], "1000")   # text h w init
+        self.assertEqual(argv[argv.index("--ok-button") + 1], "OK")
+        backend, _, _, _ = make_backend(rc=0, out=b"")
+        self.assertEqual(backend.input("Т", "Т", default="1000"), "1000")
+        backend, _, _, _ = make_backend(rc=255, out=b"")
+        self.assertIsNone(backend.input("Т", "Т"))
+
     def test_small_terminal(self):
         backend, _, procs, _ = make_backend(size=(12, 40))
         backend.msgbox("", "Очень длинный текст " * 20)

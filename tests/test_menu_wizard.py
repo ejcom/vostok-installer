@@ -242,6 +242,15 @@ class TestOtherWizards(WizardCase):
         self.assertEqual(self.wz.alps_display(), [])
         self.assertEqual(self.fb.calls[2][1][0], "Показания ALPS на экранах")
 
+    def test_alps_calibrate_wizard(self):
+        """Калибровка ALPS: пояснение, подтверждение; Esc на подтверждении - отмена."""
+        self.fb._answers = [True]
+        self.assertEqual(self.wz.alps_calibrate(), [])
+        self.assertEqual(self.fb.calls[0][0], "msgbox")            # пояснение
+        self.assertIn("SAVE_CONFIG", self.fb.calls[0][1][1])
+        self.fb._answers = [None]
+        self.assertIsNone(self.wz.alps_calibrate())                # Esc на «Запустить?»
+
     def test_alps_labels(self):
         """ALPS подписывается словами, а не голыми «0/1/2» (рядом с номерами пунктов путало)."""
         self.fb._answers = ["2"]

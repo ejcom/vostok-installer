@@ -481,6 +481,53 @@ class TestStatuses(Sandbox):
                        "[temperature_sensor alps_t0]\nsensor_type: temperature_mcu\n", encoding="utf-8")
         self.assertEqual(actions.status_alps_display(f), i18n.tr("st.disabled"))
 
+    def test_status_alps_calibration(self):
+        """Статус калибровки из статусов load_cell (Moonraker - заглушка)."""
+        import urllib.parse
+
+        class FakeCalMoon:
+            def __init__(self, statuses, alive=True):
+                self.statuses = statuses
+                self.alive = alive
+
+            def status(self, path):
+                if not self.alive:
+                    return None
+                if path.startswith("/printer/objects/query?"):
+                    keys = [urllib.parse.unquote(k) for k in path.split("?", 1)[1].split("&") if k]
+                    return {k: self.statuses.get(k, {}) for k in keys}
+                return {}
+
+        def cell(calibrated):
+            return {"is_calibrated": calibrated, "counts_per_gram": 138.0,
+                    "reference_tare_counts": -316445}
+
+        f = self.make_facts()
+        cfg = self.pd / "config" / "printer.cfg"
+        cfg.write_text("[mcu alps]\nserial: /dev/ttyUSB1\n[include alps_display.cfg]\n", encoding="utf-8")
+        (self.pd / "config" / "alps_display.cfg").write_text(
+            "[load_cell alps_t0]\nsensor_type: ads131m02\n"
+            "[load_cell alps_t1]\nsensor_type: ads131m02\n", encoding="utf-8")
+        both = {"load_cell alps_t0": cell(True), "load_cell alps_t1": cell(True)}
+        one = {"load_cell alps_t0": cell(True), "load_cell alps_t1": cell(False)}
+        none = {"load_cell alps_t0": cell(False), "load_cell alps_t1": cell(False)}
+        for statuses, expected in ((both, "st.alpscal.ok"), (one, "st.alpscal.ok"),
+                                   (none, "st.alpscal.none")):
+            with mock.patch.object(actions.update, "Moonraker",
+                                   lambda url, timeout=1, s=statuses: FakeCalMoon(s)):
+                got = actions.status_alps_calibration(f)
+            if expected == "st.alpscal.ok":
+                n = 2 if statuses is both else 1
+                self.assertEqual(got, i18n.tr(expected, n=n, m=2))
+            else:
+                self.assertEqual(got, i18n.tr(expected))
+        # Moonraker не отвечает - неизвестно; секций датчиков нет - тоже
+        with mock.patch.object(actions.update, "Moonraker",
+                               lambda url, timeout=1: FakeCalMoon({}, alive=False)):
+            self.assertEqual(actions.status_alps_calibration(f), i18n.tr("c.unknown"))
+        cfg.write_text("[mcu alps]\nserial: /dev/ttyUSB1\n", encoding="utf-8")
+        self.assertEqual(actions.status_alps_calibration(f), i18n.tr("c.unknown"))
+
 
 if __name__ == "__main__":
     unittest.main()
