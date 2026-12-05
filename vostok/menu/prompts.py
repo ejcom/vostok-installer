@@ -117,7 +117,8 @@ def routed(backend: Backend, translate: Optional[TranslateFn] = None, *,
     ctx - контекст этапа: окна получают заголовок этапа, да/нет - ещё и последние строки вывода,
     перед критичными вопросами открывается прокручиваемое окно вывода. ctx=None - без контекста."""
     tr: TranslateFn = translate or (lambda s: s)
-    saved = (ui.ask_yn, ui.ask_choice, ui.confirm, ui.pause_hw, ui.have_tty, ui.need_tty)
+    saved = (ui.ask_yn, ui.ask_choice, ui.confirm, ui.pause_hw, ui.ask_text,
+             ui.have_tty, ui.need_tty)
     title = ctx.title if ctx is not None else ""
 
     def prelude(question: str) -> None:
@@ -183,13 +184,31 @@ def routed(backend: Backend, translate: Optional[TranslateFn] = None, *,
         backend.msgbox(title, tr(msg), ok=ui_tr("btn.done"))
         return ""
 
+    def ask_text(q: str, default: str = "", check=None) -> str:
+        # валидация (check) общая с консолью: окно возвращается только с валидным значением
+        if ui.opts.yes:
+            return default
+        while True:
+            ans = backend.input(title, compose_text(q, default), default=default)
+            if ans is None:                   # Esc - отмена ввода: как Ctrl-D в консоли
+                raise ui.UserAbort(i18n.tr("wz.ask.cancelled"))
+            err = check(ans) if check else None
+            if err is None:
+                return ans
+            backend.msgbox(title, "%s\n\n%s" % (tr(q), err), ok=ui_tr("btn.ok"))
+
+    def compose_text(q: str, default: str) -> str:
+        return tr(q) + (" [%s]" % default if default else "")
+
     def ui_tr(key: str) -> str:
         return i18n.tr(key)
 
     ui.ask_yn, ui.ask_choice, ui.confirm, ui.pause_hw = ask_yn, ask_choice, confirm, pause_hw
+    ui.ask_text = ask_text
     ui.have_tty = lambda: True                    # этап идёт из меню: вопросы показываются окнами
     ui.need_tty = lambda: None
     try:
         yield
     finally:
-        (ui.ask_yn, ui.ask_choice, ui.confirm, ui.pause_hw, ui.have_tty, ui.need_tty) = saved
+        (ui.ask_yn, ui.ask_choice, ui.confirm, ui.pause_hw, ui.ask_text,
+         ui.have_tty, ui.need_tty) = saved

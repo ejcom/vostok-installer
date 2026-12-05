@@ -338,6 +338,15 @@ class Wizard:
     def alps_display(self) -> Optional[List[str]]:
         return self._integration("menu.sv.alpsdisp", ExtraArgs)
 
+    def alps_calibrate(self) -> Optional[List[str]]:
+        """Калибровка ALPS: пояснение и подтверждение; вопросы по шагам задаёт сам поток
+        (они становятся окнами через prompts.routed)."""
+        self.app.show_text("menu.sv.alpscal", i18n.tr("wz.alpscal.text"))
+        if not self.app.confirm(i18n.tr("wz.run"), title=i18n.tr("menu.sv.alpscal"),
+                                default_yes=False):
+            return None
+        return []
+
     def button(self) -> Optional[List[str]]:
         ans = self._ask("menu.sv.button",
                         [("install", i18n.tr("wz.act.install")),

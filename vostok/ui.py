@@ -182,6 +182,27 @@ def ask_choice(q: str, default: str, options: Sequence[str]) -> str:  # noqa: F8
         sys.stderr.flush()
 
 
+def ask_text(q: str, default: str = "", check: Optional[Callable[[str], Optional[str]]] = None) -> str:
+    """Свободный ввод строки (вопрос в stderr, пустой ввод - ``default``).
+
+    ``check(значение)`` возвращает None (окей) или текст ошибки - цикл повторяется, пока не введено
+    валидное значение. С --yes сразу ``default``. Конец ввода/Ctrl-D - UserAbort (в меню Esc даёт
+    то же через подмену в prompts.routed)."""
+    if opts.yes:
+        return default
+    need_tty()
+    while True:
+        suffix = " [%s]" % default if default else ""
+        ans = _read_tty("%s%s: " % (q, suffix))
+        if not ans:
+            ans = default
+        err = check(ans) if check else None
+        if err is None:
+            return ans
+        sys.stderr.write("%s\n" % err)
+        sys.stderr.flush()
+
+
 def confirm(q: str, need: bool = True) -> bool:
     """Подтверждение ``[y/N]`` (confirm из update_klipper_mcu.sh и install_*). С --yes - да.
     Нет терминала: need=True - VostokError «нет терминала для подтверждения, используйте -y», иначе False."""

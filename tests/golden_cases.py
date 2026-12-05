@@ -61,7 +61,7 @@ STOCK_ELEC = "electronics_octopus_pro_v1.1_h723_5x2240_2xH36v1.3.cfg"
 
 SCRIPTS = ["install_vostok.sh", "update_klipper_mcu.sh", "configure_vostok.sh",
            "install_fluidd_button.sh", "install_fluidd_theme.sh", "install_klipperscreen_theme.sh",
-           "install_autopa.sh", "install_alps_display.sh", "vostok_menu.sh"]
+           "install_autopa.sh", "install_alps_display.sh", "calibrate_alps.sh", "vostok_menu.sh"]
 
 
 def _reg_help(script):
@@ -784,3 +784,30 @@ def _(ctx):
     ctx.dump_tree("pd/config", full_globs=())
     ctx.run("install_autopa.sh", ["--dry-run", "-y", "--uninstall"], env=env)
     ctx.dump_tree("pd/config", full_globs=())
+
+
+# ----------------------------------------------------------------- calibrate_alps.sh: план
+
+def _alps_cells_printer(ctx, include=True):
+    """Конфиг с двумя ALPS и секциями [load_cell …] (alps_display.cfg) для калибровки."""
+    seed_vostok_pd(ctx, with_alps=True, extra_mcu=ALPS_T1_MCU)
+    if include:
+        cfg = ctx.p("pd/config/printer.cfg")
+        with open(cfg, "a", encoding="utf-8") as f:
+            f.write("[include alps_display.cfg]\n")
+        ctx.write("pd/config/alps_display.cfg",
+                  "[load_cell alps_t0]\nsensor_type: ads131m02\n\n"
+                  "[load_cell alps_t1]\nsensor_type: ads131m02\n")
+
+
+@case("calibrate/dry_run")
+def _(ctx):
+    """Калибровка ALPS: dry-run план (оба датчика, один, флаги), -y запрещён, нет секций."""
+    _alps_cells_printer(ctx)
+    ctx.run("calibrate_alps.sh", ["--dry-run", "--printer-data", "pd"])
+    ctx.run("calibrate_alps.sh", ["--dry-run", "--printer-data", "pd", "--load-cell", "alps_t1",
+                                  "--method", "bench", "--grams", "1200", "--skip-save"])
+    ctx.run("calibrate_alps.sh", ["-y", "--printer-data", "pd"])      # интерактивно: -y нет
+    ctx.run("calibrate_alps.sh", ["--dry-run", "--printer-data", "pd-nope"])   # секций нет
+    ctx.run("calibrate_alps.sh", ["--dry-run", "--printer-data", "pd", "--method", "bogus"])
+

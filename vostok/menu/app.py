@@ -7,9 +7,9 @@ from ..boards import Registry, registry as default_registry
 from ..system import Runner
 from . import i18n
 from .actions import (CALLS, Facts, alps_present, can_present, klipper_version, mcu_update_active,
-                      printing_now, run_stage, status_alps_display, status_autopa, status_button,
-                      status_config, status_devices, status_fluidd_theme, status_install,
-                      status_ks_theme, vostok_prog)
+                      printing_now, run_stage, status_alps_calibration, status_alps_display,
+                      status_autopa, status_button, status_config, status_devices,
+                      status_fluidd_theme, status_install, status_ks_theme, vostok_prog)
 from .diag import Diagnostics
 from .menu import Item, MenuApp, Screen
 from .term import TerminalState
@@ -88,6 +88,11 @@ def build_tree(app: MenuApp, backend: Backend, term: TerminalState, reg: Registr
         if argv is not None:
             stage("alps-display", argv, "menu.sv.alpsdisp", prog="install_alps_display.sh")()
 
+    def alpscal_go() -> None:
+        argv = wizard.alps_calibrate()
+        if argv is not None:
+            stage("alps-calibrate", argv, "menu.sv.alpscal", log="vostok_calibrate.log")()
+
     def restart_go() -> None:
         if not app.confirm(i18n.tr("sv.restart.text"), title=i18n.tr("sv.restart.title"), default_yes=False):
             return
@@ -132,6 +137,7 @@ def build_tree(app: MenuApp, backend: Backend, term: TerminalState, reg: Registr
         services_items += [
             Item("autopa", "menu.sv.autopa", status=lambda: status_autopa(facts), run=autopa_go),
             Item("alpsdisp", "menu.sv.alpsdisp", status=lambda: status_alps_display(facts), run=alpsdisp_go),
+            Item("alpscal", "menu.sv.alpscal", status=lambda: status_alps_calibration(facts), run=alpscal_go),
         ]
     services_items.append(Item("restart", "menu.sv.restart", run=restart_go))
     info_items = [

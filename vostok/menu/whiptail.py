@@ -48,6 +48,10 @@ class Backend(Protocol):
         """Окно с текстом и кнопкой OK."""
         ...
 
+    def input(self, title: str, text: str, default: str = "") -> Optional[str]:
+        """Свободный ввод строки; пустой ввод - ``default``; None - Cancel/Esc."""
+        ...
+
     def textbox(self, title: str, path: str) -> None:
         """Прокручиваемый просмотр файла."""
         ...
@@ -288,6 +292,19 @@ class DialogBackend:
             return
         raise BackendError("%s: %s" % (i18n.tr2("err.title"), out))
 
+    def input(self, title: str, text: str, default: str = "", ok: str = "OK") -> Optional[str]:
+        # размеры как у msgbox плюс строка ввода (+2 к высоте); пустой ввод = default
+        h, w = self._geom_msg(text)
+        argv = self._common(title)
+        if ok:
+            argv += ["--ok-button", ok]
+        argv += ["--inputbox", self._text(text), str(h + 2), str(w), default]
+        rc, out = self._run(argv)
+        res = self._dismiss(rc, out, allow_empty=True)
+        if res is None:
+            return None
+        return res if res else default
+
     def suspend(self) -> None:
         self.term.suspend()
 
@@ -349,6 +366,10 @@ class FakeBackend:
 
     def msgbox(self, title, text, *, ok="OK"):
         self._record("msgbox", (title, text), {"ok": ok})
+
+    def input(self, title, text, default="", ok="OK"):
+        self._record("input", (title, text), {"default": default, "ok": ok})
+        return self._pop()
 
     def textbox(self, title, path):
         self._record("textbox", (title, path), {})

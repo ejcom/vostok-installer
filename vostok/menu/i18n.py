@@ -65,6 +65,21 @@ _STRINGS: Dict[str, Dict[str, str]] = {
     "menu.sv.button": {"ru": "Кнопка обновления в Fluidd", "en": "Fluidd update button"},
     "menu.sv.autopa": {"ru": "AutoPA (калибровка PA по ALPS)", "en": "AutoPA (PA calibration via ALPS)"},
     "menu.sv.alpsdisp": {"ru": "Показания ALPS на экранах", "en": "ALPS readings on displays"},
+    "menu.sv.alpscal": {"ru": "Калибровка датчиков ALPS", "en": "ALPS sensor calibration"},
+    "wz.alpscal.text": {
+        "ru": "Мастер проведёт по шагам: TARE без нагрузки, затем нагрузка ~1000 г"
+              " (минимум ~610 г) и ввод её массы, ACCEPT и SAVE_CONFIG (Klipper перезапишет"
+              " printer.cfg и перезапустится). Оси не двигаются.\n\n"
+              "Собранный принтер: кухонные весы на столе, сопло опускается на чашу.\n"
+              "Стенд: груз известной массы на нагревательный блок.\n\n"
+              "После калибровки AutoPA пишет на последний откалиброванный датчик.",
+        "en": "The wizard walks you through: TARE with no load, then a ~1000 g load"
+              " (at least ~610 g) and entering its mass, ACCEPT and SAVE_CONFIG"
+              " (Klipper will rewrite printer.cfg and restart). No axes are moved.\n\n"
+              "Assembled printer: kitchen scales on the bed, the nozzle is lowered onto the pan.\n"
+              "Bench: a known weight on the heater block.\n\n"
+              "Afterwards AutoPA writes to the sensor calibrated last."},
+    "wz.ask.cancelled": {"ru": "Ввод отменён", "en": "Input cancelled"},
     "menu.sv.restart": {"ru": "Перезапустить Klipper", "en": "Restart Klipper"},
     "sv.restart.text": {"ru": "Перезапустить службу klipper сейчас?", "en": "Restart the klipper service now?"},
     "sv.restart.title": {"ru": "Перезапуск Klipper", "en": "Klipper restart"},
@@ -96,6 +111,8 @@ _STRINGS: Dict[str, Dict[str, str]] = {
     "st.none": {"ru": "нет", "en": "not installed"},
     "st.enabled": {"ru": "включены", "en": "enabled"},
     "st.disabled": {"ru": "выключены", "en": "disabled"},
+    "st.alpscal.ok": {"ru": "откалибровано: {n} из {m}", "en": "calibrated: {n} of {m}"},
+    "st.alpscal.none": {"ru": "не откалиброваны", "en": "not calibrated"},
     "st.cfg_yes": {"ru": "printer.cfg есть", "en": "printer.cfg present"},
     "st.cfg_no": {"ru": "нет printer.cfg", "en": "no printer.cfg"},
     "st.theme_yes": {"ru": "установлена", "en": "installed"},

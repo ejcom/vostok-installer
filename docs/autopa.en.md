@@ -111,13 +111,16 @@ KlipperScreen restarts itself.
 The zeros are per-sensor, so `counts_per_gram`/`reference_tare_counts` are commented out in the
 template — and for a reason: `SAVE_CONFIG` refuses to save a parameter that is already set in
 an included file (the “conflicts with included value” error), so with an active
-`counts_per_gram` in `alps_display.cfg` the `SAVE_CONFIG` calibration path does not work. Two
+`counts_per_gram` in `alps_display.cfg` the `SAVE_CONFIG` calibration path does not work. Three
 options:
 
-- `LOAD_CELL_CALIBRATE LOAD_CELL=alps_t0` (and `alps_t1` for the right head) — calibration with
+- `./calibrate_alps.sh` — a known-weight calibration wizard ([docs/alps-calibration.md](alps-calibration.en.md)):
+  it walks you through both heads and both methods (scales on the bed / a weight on the block)
+  and saves via `SAVE_CONFIG` — the preferred path;
+- manually: `LOAD_CELL_CALIBRATE LOAD_CELL=alps_t0` (and `alps_t1` for the right head) — calibration with
   a known weight: `TARE`, `CALIBRATE GRAMS=…`, `ACCEPT`, `SAVE_CONFIG` — Klipper writes
   `counts_per_gram` and `reference_tare_counts` into the `SAVE_CONFIG` block of `printer.cfg`
-  (not this file!) — the preferred path;
+  (not this file!);
 - `ALPS_TARE` — zero the sensors without weights: the tare lives until the next Klipper
   restart, but it does not enable the readings by itself — without calibration
   (`counts_per_gram` + `reference_tare_counts`) the frontends keep showing -273.2. Put the

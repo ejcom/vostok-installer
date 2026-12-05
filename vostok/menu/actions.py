@@ -14,12 +14,13 @@ import json
 import os
 import sys
 import time
+import urllib.parse
 import urllib.request
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import Callable, Dict, Iterator, List, Optional, Tuple
 
-from .. import VostokError, alps_extras, cfgfile, integrations, install, ui, update
+from .. import VostokError, alps_calibrate, alps_extras, cfgfile, integrations, install, ui, update
 from .. import configurator as cf
 from ..system import Runner
 from . import i18n, prompts
@@ -401,10 +402,14 @@ def _alps_display(argv: List[str]) -> int:
     return alps_extras.main_alps_display(argv)
 
 
+def _alps_calibrate(argv: List[str]) -> int:
+    return alps_calibrate.main_alps_calibrate(argv)
+
+
 CALLS: Dict[str, Callable[[List[str]], int]] = {
     "install": _install, "update": _update, "configure": _configure,
     "button": _button, "theme": _theme, "ks-theme": _ks_theme,
-    "autopa": _autopa, "alps-display": _alps_display,
+    "autopa": _autopa, "alps-display": _alps_display, "alps-calibrate": _alps_calibrate,
 }
 
 
@@ -476,6 +481,30 @@ def status_alps_display(f: Facts) -> str:
             or alps_extras.sensor_sections(f.printer_cfg):
         return i18n.tr("st.enabled")
     return i18n.tr("st.disabled")
+
+
+def status_alps_calibration(f: Facts) -> str:
+    """откалибровано: n из m / не откалиброваны; Moonraker недоступен - «неизвестно».
+
+    Датчики - из printer.cfg (с include); запрос статусов один, таймаут короткий:
+    статус рисуется при каждой отрисовке меню (как printing_now). Имя объекта -
+    «load_cell <адрес>» (alps_calibrate.cell_obj)."""
+    try:
+        cells = [name.split(" ", 1)[1] if " " in name else name
+                 for name in alps_extras.load_cell_sections(f.printer_cfg)]
+        if not cells:
+            return i18n.tr("c.unknown")
+        objs = [alps_calibrate.cell_obj(c) for c in cells]
+        query = "&".join(urllib.parse.quote(o, safe="") for o in objs)
+        st = update.Moonraker(f.moonraker_url, timeout=1).status(
+            "/printer/objects/query?" + query)
+        if st is None:
+            return i18n.tr("c.unknown")
+        n = sum(1 for o in objs if ((st.get(o) or {}).get("is_calibrated")))
+        return i18n.tr("st.alpscal.ok", n=n, m=len(cells)) if n \
+            else i18n.tr("st.alpscal.none")
+    except Exception:
+        return i18n.tr("c.unknown")
 
 
 def klipper_version(f: Facts, runner: Optional[Runner] = None) -> str:

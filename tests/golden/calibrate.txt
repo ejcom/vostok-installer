@@ -1,0 +1,27 @@
+@@@@ CASE calibrate/dry_run
+$ calibrate_alps.sh --dry-run --printer-data pd
+# rc=0
+
+== План калибровки (dry-run) ==
+- alps_t0 (T0): LOAD_CELL_CALIBRATE -> TARE -> CALIBRATE GRAMS=1000 -> ACCEPT
+- alps_t1 (T1): LOAD_CELL_CALIBRATE -> TARE -> CALIBRATE GRAMS=1000 -> ACCEPT
+SAVE_CONFIG: Klipper впишет counts_per_gram и reference_tare_counts в блок #*# файла pd/config/printer.cfg и перезапустится
+способ: спросить (весы на столе / груз на блоке)
+$ calibrate_alps.sh --dry-run --printer-data pd --load-cell alps_t1 --method bench --grams 1200 --skip-save
+# rc=0
+
+== План калибровки (dry-run) ==
+- alps_t1 (T1): LOAD_CELL_CALIBRATE -> TARE -> CALIBRATE GRAMS=1200 -> ACCEPT
+без SAVE_CONFIG (--skip-save): калибровка живёт до перезапуска Klipper
+способ: bench
+$ calibrate_alps.sh -y --printer-data pd
+# rc=1
+ОШИБКА: калибровка интерактивна (нужны груз и показания весов): -y не поддерживается, есть только --dry-run
+$ calibrate_alps.sh --dry-run --printer-data pd-nope
+# rc=1
+
+== План калибровки (dry-run) ==
+ВНИМАНИЕ: активных секций [load_cell …]/[load_cell_probe] в конфиге нет
+$ calibrate_alps.sh --dry-run --printer-data pd --method bogus
+# rc=1
+ОШИБКА: --method: printer (весы на столе) или bench (груз на блоке)

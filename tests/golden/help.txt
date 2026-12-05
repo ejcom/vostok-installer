@@ -1,3 +1,62 @@
+@@@@ CASE help/calibrate_alps
+$ calibrate_alps.sh --help
+# rc=0
+Использование: calibrate_alps.sh [опции]
+
+Калибровка датчиков ALPS весом известной массы: LOAD_CELL_CALIBRATE -> TARE ->
+CALIBRATE GRAMS= -> ACCEPT -> SAVE_CONFIG (её выполняет сам Klipper). Нагрузку
+прикладывает человек: сопло на кухонные весы (собранный принтер) или груз на
+нагревательный блок (стенд). Оси не двигаются. Нужно минимум ~610 г, лучше ~1000 г.
+
+  --load-cell ИМЯ     калибровать только этот датчик (alps_t0, alps_t1, load_cell_probe);
+                      по умолчанию - все найденные по порядку
+  --method Способ     printer (собранный принтер, весы) или bench (стенд, груз);
+                      по умолчанию - спросить
+  --grams N           нагрузка в граммах без вопроса (50…25000, обычно показание весов)
+  --skip-save         не выполнять SAVE_CONFIG: калибровка живёт до перезапуска Klipper
+  --printer-data DIR  каталог printer_data (по умолчанию ~/printer_data)
+  --moonraker-url URL адрес Moonraker (по умолчанию http://localhost:7125)
+  --dry-run           только показать план (датчики из printer.cfg), к Moonraker не обращаться
+  -V, --version       показать версию установщика
+  -h, --help          эта справка
+
+Переменные окружения: PRINTER_DATA, MOONRAKER_URL.
+
+AutoPA: он считает силу по сырым счётчикам АЦП и от калибровочных констант не зависит,
+но его датчик - последний тарированный (LOAD_CELL_TARE/LOAD_CELL_CALIBRATE переключают
+его): после мастера выполните LOAD_CELL_TARE LOAD_CELL=<датчик нужной головы> перед
+AUTOPA_SWEEP. Подробности: docs/alps-calibration.md.
+$ calibrate_alps.sh -V
+# rc=0
+VOSTOK installer 1.3a
+$ calibrate_alps.sh --no-such-option
+# rc=1
+Использование: calibrate_alps.sh [опции]
+
+Калибровка датчиков ALPS весом известной массы: LOAD_CELL_CALIBRATE -> TARE ->
+CALIBRATE GRAMS= -> ACCEPT -> SAVE_CONFIG (её выполняет сам Klipper). Нагрузку
+прикладывает человек: сопло на кухонные весы (собранный принтер) или груз на
+нагревательный блок (стенд). Оси не двигаются. Нужно минимум ~610 г, лучше ~1000 г.
+
+  --load-cell ИМЯ     калибровать только этот датчик (alps_t0, alps_t1, load_cell_probe);
+                      по умолчанию - все найденные по порядку
+  --method Способ     printer (собранный принтер, весы) или bench (стенд, груз);
+                      по умолчанию - спросить
+  --grams N           нагрузка в граммах без вопроса (50…25000, обычно показание весов)
+  --skip-save         не выполнять SAVE_CONFIG: калибровка живёт до перезапуска Klipper
+  --printer-data DIR  каталог printer_data (по умолчанию ~/printer_data)
+  --moonraker-url URL адрес Moonraker (по умолчанию http://localhost:7125)
+  --dry-run           только показать план (датчики из printer.cfg), к Moonraker не обращаться
+  -V, --version       показать версию установщика
+  -h, --help          эта справка
+
+Переменные окружения: PRINTER_DATA, MOONRAKER_URL.
+
+AutoPA: он считает силу по сырым счётчикам АЦП и от калибровочных констант не зависит,
+но его датчик - последний тарированный (LOAD_CELL_TARE/LOAD_CELL_CALIBRATE переключают
+его): после мастера выполните LOAD_CELL_TARE LOAD_CELL=<датчик нужной головы> перед
+AUTOPA_SWEEP. Подробности: docs/alps-calibration.md.
+ОШИБКА: неизвестная опция: --no-such-option
 @@@@ CASE help/configure_vostok
 $ configure_vostok.sh --help
 # rc=0

@@ -60,6 +60,21 @@ class TestStrings(unittest.TestCase):
         self.assertEqual(i18n.tr("st.disabled"), "disabled")
         i18n.set_lang("ru")
 
+    def test_alps_calibrate_strings(self):
+        """Пункт калибровки ALPS, его статусы и пояснение мастера."""
+        i18n.set_lang("ru")
+        self.assertEqual(i18n.tr("menu.sv.alpscal"), "Калибровка датчиков ALPS")
+        self.assertEqual(i18n.tr("st.alpscal.ok", n=1, m=2), "откалибровано: 1 из 2")
+        self.assertEqual(i18n.tr("st.alpscal.none"), "не откалиброваны")
+        self.assertIn("SAVE_CONFIG", i18n.tr("wz.alpscal.text"))
+        i18n.set_lang("en")
+        self.assertEqual(i18n.tr("menu.sv.alpscal"), "ALPS sensor calibration")
+        self.assertEqual(i18n.tr("st.alpscal.ok", n=1, m=2), "calibrated: 1 of 2")
+        self.assertEqual(i18n.tr("st.alpscal.none"), "not calibrated")
+        self.assertIn("SAVE_CONFIG", i18n.tr("wz.alpscal.text"))
+        i18n.set_lang("ru")
+        i18n.set_lang("ru")
+
 
 class TestResolve(unittest.TestCase):
     def setUp(self):

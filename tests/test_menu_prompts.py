@@ -93,6 +93,27 @@ class TestRouted(Sandbox):
             self.assertFalse(ui.confirm("Продолжить?"))      # Esc -> нет
             self.assertTrue(ui.confirm("Продолжить?"))
 
+    def test_ask_text_window(self):
+        fb = FakeBackend(answers=["1200"])
+        with prompts.routed(fb):
+            self.assertEqual(ui.ask_text("Нагрузка, граммов:", default="1000"), "1200")
+        self.assertEqual(fb.calls[0][0], "input")
+        self.assertEqual(fb.calls[0][1], ("", "Нагрузка, граммов: [1000]"))
+        self.assertEqual(fb.calls[0][2]["default"], "1000")
+
+    def test_ask_text_esc_aborts(self):
+        fb = FakeBackend()
+        with prompts.routed(fb):
+            with self.assertRaises(ui.UserAbort):
+                ui.ask_text("Нагрузка, граммов:")
+
+    def test_ask_text_check_error_shown_and_loops(self):
+        fb = FakeBackend(answers=["10", "1200"])
+        check = lambda v: None if v == "1200" else "Граммов должно быть от 50 до 25000."  # noqa: E731
+        with prompts.routed(fb):
+            self.assertEqual(ui.ask_text("Нагрузка, граммов:", default="1000", check=check), "1200")
+        self.assertEqual(fb.calls[1][0], "msgbox")      # окно с ошибкой проверки
+
     def test_pause_hw_plain(self):
         log = self.tmp / "menu.log"
         ui.set_options(yes=False, dry_run=False, log_file=log)
