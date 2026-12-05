@@ -4,6 +4,17 @@
 
 The current version is stored in the `VERSION` file (`-V`/`--version` in every script). Description: [README.en.md](README.en.md).
 
+## 1.16 — 2026-12-05
+
+Known-weight calibration of the ALPS load cells: `calibrate_alps.sh` and a menu item. Details — in the new [docs/alps-calibration.en.md](docs/alps-calibration.en.md) section.
+
+- **Calibration wizard** (`calibrate_alps.sh`, the `alps-calibrate` cli command): the engine is Klipper itself (`LOAD_CELL_CALIBRATE` → `TARE` → `CALIBRATE GRAMS=` → `ACCEPT` → `SAVE_CONFIG`), the wizard walks the sensors from `printer.cfg`, shows Klipper's replies (the `// …` lines are read from the Moonraker console store `/server/gcode_store`) and verifies the result via the object status and the `#*#` block. The load is applied by a human — two methods to choose from: **assembled printer** (kitchen scales on the bed, the nozzle lowered onto the pan; at least ~610 g, target ~1000 g) or **bench** (a known weight on the heater block). The wizard never moves the axes; `-y` is not supported (only `--dry-run` — the plan without touching Moonraker). Flags: `--load-cell` (one sensor), `--method printer|bench`, `--grams` (skips the question), `--skip-save`.
+- Pre-flight checks: Klipper `ready`, no print in progress (otherwise a refusal — `SAVE_CONFIG` would restart Klipper); an "Already Calibrating" reply (someone's calibration session is open) — a question with interruption via `ABORT`; after `ACCEPT` the wizard checks the `force_g` sign under load and suggests `sensor_orientation: inverted` when it is wrong (for the frontends/probe), warns about `counts_per_gram` far from the typical ~138 and verifies the values appeared in the `#*#` block of `printer.cfg` after the restart (if not — a hint about "conflicts with included value").
+- **AutoPA is untouched**: it computes force from raw ADC counts (`load_cell/dump_force`), which are not affected by the calibration constants or `sensor_orientation`; the wizard writes none of its files and never calls its commands — the summary only shows which sensor is its target now ("the last tared one") and the `LOAD_CELL_TARE LOAD_CELL=…` command to switch toolheads.
+- **Menu**: the "ALPS sensor calibration" item under "Themes & services" (with `[mcu alps]`), the "calibrated: n of m" status from Moonraker statuses; the dialogs gained a free-text input widget (`--inputbox`, `Backend.input`/`ui.ask_text`), also available to stage questions.
+- Golden snapshots: new `help/calibrate_alps` and `calibrate/dry_run`; wizard unit tests — `tests/test_alps_calibrate.py` (23: command order, "Already Calibrating", cancel → `ABORT`, sign per method, "writes no files" — AutoPA included).
+- Verified on hardware: dry-run on the bench with two sensors (the plan from the config, 488 SPS). The calibration with an actual weight is not verified yet (needs scales/a weight, see [docs/tested.md](docs/tested.en.md)).
+
 ## 1.15 — 2026-12-03
 
 AutoPA and ALPS readings: two optional components for printers with ALPS sensors. Details — in the new [docs/autopa.en.md](docs/autopa.en.md) section.

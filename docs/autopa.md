@@ -102,12 +102,15 @@ True`); иначе пишется обычный `[load_cell]`. Если `[load_
 Нули у каждого датчика свои, поэтому в шаблоне `counts_per_gram`/`reference_tare_counts`
 закомментированы — и не случайно: `SAVE_CONFIG` не сохраняет параметр, уже заданный во
 включённом файле (ошибка «conflicts with included value»), так что с активным
-`counts_per_gram` в `alps_display.cfg` калибровка через `SAVE_CONFIG` не работает. Два пути:
+`counts_per_gram` в `alps_display.cfg` калибровка через `SAVE_CONFIG` не работает. Три пути:
 
-- `LOAD_CELL_CALIBRATE LOAD_CELL=alps_t0` (и `alps_t1` для правой) — калибровка с известным
+- `./calibrate_alps.sh` — мастер калибровки весом известной массы ([docs/alps-calibration.md](alps-calibration.md)):
+  проведёт по шагам, для обеих голов и обоих способов (весы на столе / груз на блоке), сохранит
+  через `SAVE_CONFIG` — предпочтительный путь;
+- вручную: `LOAD_CELL_CALIBRATE LOAD_CELL=alps_t0` (и `alps_t1` для правой) — калибровка с известным
   грузом: `TARE`, `CALIBRATE GRAMS=…`, `ACCEPT`, `SAVE_CONFIG` — Klipper сам впишет
   `counts_per_gram` и `reference_tare_counts` в блок `SAVE_CONFIG` файла `printer.cfg`
-  (не этого файла!) — предпочтительный путь;
+  (не этого файла!);
 - `ALPS_TARE` — обнулить без грузов: тарировка живёт до перезапуска Klipper, но сам он
   показаний не включает — без калибровки (`counts_per_gram` + `reference_tare_counts`)
   во фронтах остаётся -273.2. Число из ответа `LOAD_CELL_TARE` впишите в `printer.cfg` **после**

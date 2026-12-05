@@ -11,7 +11,7 @@ This file provides guidance to coding agents (Claude Code, Codex) when working w
 ## Стек
 
 - Python 3.8+, только stdlib; работает и на системном Python (Debian 11 — 3.9).
-- `*.sh` — тонкие обёртки: `PYTHONPATH=<каталог скрипта> python3 -m vostok <install|update|configure|button|theme|ks-theme|autopa|alps-display|menu>`.
+- `*.sh` — тонкие обёртки: `PYTHONPATH=<каталог скрипта> python3 -m vostok <install|update|configure|button|theme|ks-theme|autopa|alps-display|alps-calibrate|menu>`.
 - Внешние программы в рантайме: apt, git, dfu-util, gcc-arm-none-eabi, make, systemctl, katapult `flashtool.py`, pyserial; для меню (`vostok/menu/`) — `whiptail` или `dialog`.
 - Golden-прогон требует systemd, Debian-подобную ОС и не-root (`tests/golden_runner.py`).
 
@@ -27,9 +27,11 @@ install_klipperscreen_theme.sh  # Тема KlipperScreen.
 install_autopa.sh            # AutoPA: клон G0BL1N/autopa, секция [autopa] и рестарт Klipper (при ALPS).
 install_alps_display.sh      # Показания ALPS: alps_display.cfg из templates/, [include] в printer.cfg и
                              # симлинк extras/load_cell_sensor.py в klippy/extras (при ALPS).
+calibrate_alps.sh            # Калибровка ALPS весом известной массы: LOAD_CELL_CALIBRATE -> SAVE_CONFIG
+                             # делает Klipper; мастер ведёт по шагам (весы на столе / груз на блоке).
 vostok_menu.sh               # Полноэкранное меню установщика (whiptail/dialog): мастера, прошивка, темы, диагностика; ru/en.
 mcu-update.service.in        # Шаблон systemd-юнита кнопки (@SCRIPT@, @USER@, @HOME@, @PRINTER_DATA@, @FLASH_ARGS@).
-vostok/                      # Вся логика на Python: `python3 -m vostok <install|update|configure|button|theme|ks-theme|menu>`.
+vostok/                      # Вся логика на Python: `python3 -m vostok <install|update|configure|button|theme|ks-theme|alps-calibrate|menu>`.
 vostok/menu/                 # Меню: окна (whiptail/dialog), i18n ru/en, мастера, перевод вопросов установщика (prompt_tr.py).
 boards/                      # Реестр плат (*.board: чип, пины CAN, VERIFIED, PINOUT, TEMPLATE, алиасы).
 configs/                     # Конфиги сборки Klipper и katapult (configs/katapult/); менять через tools/gen_configs.py.
